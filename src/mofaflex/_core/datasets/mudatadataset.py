@@ -51,24 +51,18 @@ def _mudata_to_dask(mudata: MuData, with_extra: bool = True):
     return _fixup_mudata(dask_mudata, mudata, with_extra=with_extra, extra_callback=array_to_dask)
 
 
-def _select_layers(mudata: MuData, layer: Mapping[str, str | None] | None):
-    if layer is None:
-        return mudata
-
-    if isinstance(layer, str):
-        layerfunc = lambda modname: layer
-    else:
-        layerfunc = lambda modname: layer.get(modname)
-
-    new_mudata = MuData(
-        {modname: select_anndata_layer(mod, layerfunc(modname)) for modname, mod in mudata.mod.items()},
-        obs=mudata.obs,
-        var=mudata.var,
-        obsmap=mudata.obsmap,
-        varmap=mudata.varmap,
-        axis=mudata.axis,
+def _select_layers(mdata: MuData, layerfunc: Callable[[str], Mapping[str | None, str | None]] | None) -> MuData:
+    new_mdata = MuData(
+        {modname: select_anndata_layer(mod, layerfunc(modname)) for modname, mod in mdata.mod.items()}
+        if layerfunc is not None
+        else mdata.mod,
+        obs=mdata.obs,
+        var=mdata.var,
+        obsmap=mdata.obsmap,
+        varmap=mdata.varmap,
+        axis=mdata.axis,
     )
-    return _fixup_mudata(new_mudata, mudata, with_extra=True)
+    return _fixup_mudata(new_mdata, mdata, with_extra=True)
 
 
 class MuDataDataset(MofaFlexDataset):
@@ -76,7 +70,7 @@ class MuDataDataset(MofaFlexDataset):
         self,
         mudata: MuData,
         *,
-        layer: Mapping[str, str | None] | str | None = None,
+        layer: Mapping[str, str | None | Mapping[str | None]] | str | None = None,
         group_by: str | Sequence[str] | None = None,
         preprocessor: Preprocessor | None = None,
         cast_to: np.floating | None = np.float32,
@@ -87,7 +81,7 @@ class MuDataDataset(MofaFlexDataset):
         **kwargs,
     ):
         super().__init__(mudata, preprocessor=preprocessor, cast_to=cast_to)
-        self._orig_data = _select_layers(self._data, layer)
+        self._orig_data = _select_layers(self._data, self._parse_layer_spec(layer, self._data))
         self._group_by = group_by
         self._sample_selection = self._feature_selection = slice(None)
         self._groups = None
@@ -95,6 +89,70 @@ class MuDataDataset(MofaFlexDataset):
 
         self.reindex_samples(sample_names)
         self.reindex_features(feature_names)
+
+    @staticmethod
+    def _parse_layer_spec(
+        layer: Mapping[str, str | None | Mapping[str | None]] | str | None, data: MuData
+    ) -> Callable[[str], Mapping[str | None, str | None]]:
+        layerfunc = None
+        if layer is None:
+            layerfunc = lambda modname: {None: layer}
+        elif isinstance(layer, str):
+            for mod_name, mod in data.mod.items():
+                if layer not in mod.layers:
+                    raise ValueError(f"Layer {layer} not found in modality {mod_name}.")
+            layerfunc = lambda modname: {None: layer}
+        elif isinstance(layer, Mapping):
+            if layer.keys() <= data.mod.keys():  # per modality
+                for mod_name, mod_layer in layer.items():
+                    cdata = data[mod_name]
+                    if isinstance(mod_layer, str):
+                        if mod_layer not in cdata.layers:
+                            raise ValueError(f"Layer {mod_layer} not found in modality {mod_name}.")
+                    elif isinstance(mod_layer, Mapping):
+                        for clayer in mod_layer.values():
+                            if isinstance(clayer, str):
+                                if clayer not in cdata.layers:
+                                    raise ValueError(f"Layer {clayer} not found in modality {mod_name}.")
+                            elif clayer is not None:
+                                raise TypeError(
+                                    f"Unsupported layer type {type(clayer).__name__} for modality {mod_name}."
+                                )
+                    elif mod_layer is not None:
+                        raise TypeError(f"Unsupported layer type {type(mod_layer).__name__} for modality {mod_name}.")
+
+                if data.axis == 1:
+                    modlayers = set()
+                    for modname in data.mod.keys():
+                        modlayer = layer.get(modname)
+                        if isinstance(modlayer, Mapping):
+                            modlayers.add(tuple(sorted(modlayer.keys())))
+                        else:
+                            modlayers.add((None,))
+                    if len(modlayers) > 1:
+                        if len({len(clayers) for clayers in modlayers}) > 1:
+                            raise ValueError("The number of specified layers must be the same for all groups.")
+                        else:
+                            raise ValueError("The assignment of layers to names must be the same for all groups.")
+
+                layerfunc = lambda modname: (
+                    {None: modlayer} if isinstance(modlayer := layer.get(modname), str | None) else modlayer
+                )
+            else:  # same for all
+                for clayer in layer.values():
+                    if isinstance(clayer, str):
+                        for mod_name, mod in data.mod.items():
+                            if clayer not in mod.layers:
+                                raise ValueError(f"Layer {clayer} not found in modality {mod_name}.")
+                    elif clayer is not None:
+                        raise TypeError(f"Unsupported layer type {type(clayer).__name__}.")
+                layerfunc = lambda modname: layer
+        else:
+            raise TypeError(f"Unsupported layer type {type(layer).__name__}.")
+
+        if layerfunc is None:
+            raise ValueError("Unsupported `layer` argument.")
+        return layerfunc
 
     def _reindex_with_groups(
         self, attr: str, names: Mapping[str, Vector[str]] | None = None
@@ -277,34 +335,20 @@ class MuDataDataset(MofaFlexDataset):
         else:
             return idx
 
-    def _push_obs(self) -> MuData:
-        # We don't want to duplicate MuData's push_obs logic, but at the same time
-        # we don't want to modify the data object. So we create a temporary fake
-        # MuData object with the same metadata, but no actual data
-        fakeadatas = {
-            modname: ad.AnnData(X=sparse.csr_array(mod.X.shape), obs=mod.obs, var=mod.var)
-            for modname, mod in self._data.mod.items()
-        }
-
-        # need to pass obs in the constructor to make shape validation for obsmap work
-        fakemudata = MuData(fakeadatas, obs=self._data.obs, obsmap=self._data.obsmap, axis=self._data.axis)
-        # need to replace obs since the constructor runs update(), which breaks push_obs()
-        fakemudata.obs = self._data.obs
-        fakemudata.push_obs()
-        return fakemudata
-
     def get_missing_obs(self) -> pd.DataFrame:
         dfs = []
         for _group_name, group_idx in self._groups.items():
             subdata = self._data[(group_idx, slice(None))[self._subset_reorder]]
             for modname, mod in subdata.mod.items():
                 group_name, view_name = (_group_name, modname)[self._subset_reorder]
-                if sparse.issparse(mod.X):
-                    modmissing = mod.X.copy()
-                    modmissing.data = np.isnan(modmissing.data)
-                    modmissing = np.asarray(modmissing.sum(axis=1)).squeeze() == modmissing.shape[1]
-                else:
-                    modmissing = np.isnan(mod.X).all(axis=1)
+                modmissing = np.zeros(mod.n_obs, dtype=np.bool)
+                for layer in mod.layers.values():
+                    if sparse.issparse(layer):
+                        cmodmissing = layer.copy()
+                        cmodmissing.data = np.isnan(cmodmissing.data)
+                        modmissing |= np.asarray(cmodmissing.sum(axis=1)).squeeze() == cmodmissing.shape[1]
+                    else:
+                        modmissing |= np.isnan(layer).all(axis=1)
                 modmissing = self._align_local_array_to_global(modmissing, view_name, subdata, fill_value=True)
                 dfs.append(
                     pd.DataFrame(
@@ -494,7 +538,7 @@ class MuDataDataset(MofaFlexDataset):
             if convert:
                 for modname, mod in gdata.items():
                     mod = mod.copy()
-                    mod.X = mod.X.astype(np.promote_types(mod.X.dtype, type(np.nan)))
+                    mod.layers = {k: v.astype(np.promote_types(v.dtype, type(np.nan))) for k, v in mod.layers.items()}
                     gdata[modname] = mod
             gdata = ad.concat(
                 gdata,
@@ -600,6 +644,10 @@ class MuDataAxis0Dataset(MuDataDataset):
     def feature_names(self) -> dict[str, Vector[str]]:
         return {viewname: mod.var_names.to_numpy() for viewname, mod in self._data.mod.items()}
 
+    @property
+    def n_layers(self) -> dict[str, int]:
+        return {modname: len(mod.layers) for modname, mod in self._data.mod.items()}
+
     def __getitems__(self, idx: Mapping[str, int | Sequence[int]]) -> dict[str, dict]:
         data = {}
         nonmissing_obs = {}
@@ -617,10 +665,10 @@ class MuDataAxis0Dataset(MuDataDataset):
                     else slice(None)
                 )
                 arr, gnonmissing_obs[modname], gnonmissing_var[modname] = self.preprocessor(
-                    mod.X, cnonmissing_obs, slice(None), group_name, modname
+                    mod.layers, cnonmissing_obs, slice(None), group_name, modname
                 )
                 if self.cast_to is not None:
-                    arr = arr.astype(self.cast_to, copy=False)
+                    arr = {k: v.astype(self.cast_to, copy=False) for k, v in arr.items()}
                 group[modname] = arr
             data[group_name] = group
             idx[group_name] = np.asarray(group_idx)
@@ -804,6 +852,11 @@ class MuDataAxis1Dataset(MuDataDataset):
     def sample_names(self) -> dict[str, Vector[str]]:
         return {groupname: mod.obs_names.to_numpy() for groupname, mod in self._data.mod.items()}
 
+    @property
+    def n_layers(self) -> dict[str, int]:
+        nlayers = len(next(iter(self._data.mod.values())).layers)
+        return dict.fromkeys(self.view_names, nlayers)
+
     def __getitems__(self, idx: Mapping[str, int | Sequence[int]]) -> dict[str, dict]:
         data = {}
         nonmissing_obs = {}
@@ -815,14 +868,14 @@ class MuDataAxis1Dataset(MuDataDataset):
             for view_name, view_idx in self._groups.items():
                 cnonmissing_var = self._nonmissing_var[view_name].get(group_name, slice(None))
                 arr, gnonmissing_obs[view_name], gnonmissing_var[view_name] = self.preprocessor(
-                    self._data[:, view_idx][group_name][group_idx, :].X,
+                    self._data[:, view_idx][group_name][group_idx, :].layers,
                     slice(None),
                     cnonmissing_var,
                     group_name,
                     view_name,
                 )
                 if self.cast_to is not None:
-                    arr = arr.astype(self.cast_to, copy=False)
+                    arr = {k: v.astype(self.cast_to, copy=False) for k, v in arr.items()}
                 group[view_name] = arr
             data[group_name] = group
             idx[group_name] = np.asarray(group_idx)

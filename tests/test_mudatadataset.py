@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 import anndata as ad
 import mudata as md
 import numpy as np
@@ -10,6 +12,23 @@ from scipy import sparse
 
 from mofaflex import settings
 from mofaflex._core.datasets import MofaFlexDataset, MuDataAxis0Dataset, MuDataAxis1Dataset
+from mofaflex._core.datasets.mudatadataset import MuDataDataset
+
+_LAYERSPECS_SAME_FOR_ALL = (None, "layer1", {"x1": "layer1", "x2": None})
+_LAYERSPECS_PER_MODALITY_AXIS0 = (
+    {"mod_0": None},
+    {"mod_1": "layer2"},
+    {"mod_0": "layer1", "mod_1": None, "mod_2": "layer1"},
+    {"mod_0": {"x1": "layer1", "x2": None}, "mod_1": None, "mod_2": "layer1"},
+)
+_LAYERSPECS_PER_MODALITY_AXIS1 = (
+    {"mod_0": "layer1", "mod_1": None, "mod_2": "layer1"},
+    {
+        "mod_0": {"x1": "layer1", "x2": None},
+        "mod_1": {"x1": "layer2", "x2": "layer1"},
+        "mod_2": {"x1": None, "x2": "layer1"},
+    },
+)
 
 
 @pytest.fixture(scope="module", params=(None, "global_highly_variable", "highly_variable"))
@@ -18,15 +37,6 @@ def subset_var(request):
 
 
 class MuDataDatasetTest:
-    @pytest.fixture(scope="class", params=(None, "layer1", {0: "layer1", 1: None, 2: "layer1"}))
-    @staticmethod
-    def layer(request, mdata_axis):
-        if not isinstance(request.param, dict):
-            return request.param
-        else:
-            mod_key = "view" if mdata_axis == 0 else "group"
-            return {f"{mod_key}_{k}": layer for k, layer in request.param.items()}
-
     @pytest.fixture(scope="class")
     @staticmethod
     def mdata(rng, mdata_axis):
@@ -37,10 +47,8 @@ class MuDataDatasetTest:
         obs_names = [f"cell_{i}" for i in range(nobs)]
         var_names = [f"var_{i}" for i in range(nobs)]
         if mdata_axis == 0:
-            adata_name_prefix = "view"
             batch_prefix = "group"
         else:
-            adata_name_prefix = "group"
             batch_prefix = "view"
         adatas = {}
         for mod in range(3):
@@ -58,6 +66,7 @@ class MuDataDatasetTest:
                 var=pd.DataFrame(index=cvar_names),
             )
             if mod < 2:
+                adata.layers["layer2"] = rng.normal(0, 1, size=(len(cobs_names), len(cvar_names))).astype(np.float32)
                 adata.obs["covar"] = rng.random(size=adata.n_obs)
                 adata.obsm["covar_df"] = pd.DataFrame(
                     rng.random(size=(adata.n_obs, 3)), columns=["a", "b", "c"], index=adata.obs_names
@@ -72,13 +81,11 @@ class MuDataDatasetTest:
                 )
                 adata.varm["annot_array"] = rng.random(size=(adata.n_vars, 10))
                 adata.varm["annot_sparse"] = sparse.csr_array(rng.poisson(size=(adata.n_vars, 4)))
-            adatas[f"{adata_name_prefix}_{mod}"] = adata
+            adatas[f"mod_{mod}"] = adata
 
-        adatas[f"{adata_name_prefix}_0"].X = sparse.csr_array(adatas[f"{adata_name_prefix}_0"].X)
-        adatas[f"{adata_name_prefix}_2"].X = sparse.csc_array(adatas[f"{adata_name_prefix}_2"].X)
-        adatas[f"{adata_name_prefix}_1"].var["highly_variable"] = rng.choice(
-            (True, False), size=adata.n_vars, p=[0.4, 0.6]
-        )
+        adatas["mod_0"].X = sparse.csr_array(adatas["mod_0"].X)
+        adatas["mod_2"].X = sparse.csc_array(adatas["mod_2"].X)
+        adatas["mod_1"].var["highly_variable"] = rng.choice((True, False), size=adata.n_vars, p=[0.4, 0.6])
 
         mdata = md.MuData(adatas, axis=mdata_axis)
 
@@ -90,31 +97,31 @@ class MuDataDatasetTest:
         )
 
         global_covar = rng.random(size=mdata.n_obs)
-        global_covar[~mdata.obs_names.isin(adatas[f"{adata_name_prefix}_2"].obs_names)] = np.nan
+        global_covar[~mdata.obs_names.isin(adatas["mod_2"].obs_names)] = np.nan
         mdata.obs["covar"] = global_covar
 
         global_covar = rng.random(size=mdata.n_vars)
-        global_covar[~mdata.var_names.isin(adatas[f"{adata_name_prefix}_2"].var_names)] = np.nan
+        global_covar[~mdata.var_names.isin(adatas["mod_2"].var_names)] = np.nan
         mdata.var["covar"] = global_covar
 
         global_covar = rng.random(size=(mdata.n_obs, 3))
-        global_covar[~mdata.obs_names.isin(adatas[f"{adata_name_prefix}_2"].obs_names)] = np.nan
+        global_covar[~mdata.obs_names.isin(adatas["mod_2"].obs_names)] = np.nan
         mdata.obsm["covar_df"] = pd.DataFrame(global_covar, columns=["a", "b", "c"], index=mdata.obs_names)
         mdata.obsm["covar_array"] = rng.permuted(global_covar, axis=0)
 
         global_covar_sparse = sparse.csr_array(rng.poisson(size=(mdata.n_obs, 3)).astype(np.float32))
-        global_covar_sparse[~mdata.obs_names.isin(adatas[f"{adata_name_prefix}_2"].obs_names)] = np.nan
+        global_covar_sparse[~mdata.obs_names.isin(adatas["mod_2"].obs_names)] = np.nan
         mdata.obsm["covar_sparse"] = global_covar_sparse
 
         global_annot = rng.random(size=(mdata.n_vars, 10))
-        global_annot[~mdata.var_names.isin(adatas[f"{adata_name_prefix}_2"].var_names)] = np.nan
+        global_annot[~mdata.var_names.isin(adatas["mod_2"].var_names)] = np.nan
         mdata.varm["annot_df"] = pd.DataFrame(
             global_annot, columns=[f"global_annot_{i}" for i in range(10)], index=mdata.var_names
         )
         mdata.varm["annot_array"] = rng.permuted(global_annot, axis=0)
 
         global_annot_sparse = sparse.csr_array(rng.poisson(size=(mdata.n_var, 4)).astype(np.float32))
-        global_annot_sparse[~mdata.var_names.isin(adatas[f"{adata_name_prefix}_2"].var_names)] = np.nan
+        global_annot_sparse[~mdata.var_names.isin(adatas["mod_2"].var_names)] = np.nan
         mdata.varm["annot_sparse"] = global_annot_sparse
 
         mdata.var["global_highly_variable"] = rng.choice((True, False), size=mdata.n_vars, p=[0.3, 0.7])
@@ -139,6 +146,45 @@ class MuDataDatasetTest:
 
             assert np.all(view_names == cvarnames)
             assert dataset.n_features[view_name] == cvarnames.size
+
+    @pytest.mark.parametrize("layerspec", _LAYERSPECS_SAME_FOR_ALL)
+    def test_parse_layer_spec_same_for_all(self, mdata, layerspec):
+        layerfunc = MuDataDataset._parse_layer_spec(layerspec, mdata)
+
+        layers = [layerfunc(modname) for modname in mdata.mod.keys()]
+        assert all(layers[0] == layer for layer in layers[1:])
+        layer = layers[0]
+        if not isinstance(layerspec, Mapping):
+            assert layer == {None: layerspec}
+        else:
+            assert layer == layerspec
+
+    def test_parse_layer_spec_per_modality(self, mdata, layerspec_per_modality):
+        layerfunc = MuDataDataset._parse_layer_spec(layerspec_per_modality, mdata)
+
+        layers = {modname: layerfunc(modname) for modname in mdata.mod.keys()}
+        for modname in mdata.mod.keys():
+            if not isinstance(cspec := layerspec_per_modality.get(modname), Mapping):
+                assert layers[modname] == {None: cspec}
+            else:
+                assert layers[modname] == cspec
+
+    @pytest.mark.parametrize(
+        ("layerspec", "exception_type", "exception_match"),
+        (
+            ("layer4", ValueError, "Layer layer4 not found"),
+            ({"mod_0": "layer4"}, ValueError, "Layer layer4 not found in modality mod_0."),
+            ({"mod_0": {"x1": "layer1", "x2": "layer4"}}, ValueError, "Layer layer4 not found in modality mod_0."),
+            ({"mod_0": {"x1": "layer1", "x2": 1}}, TypeError, "Unsupported layer type"),
+            ({"mod_0": 1}, TypeError, "Unsupported layer type"),
+            ({"x1": "layer1", "x2": "layer4"}, ValueError, "Layer layer4 not found"),
+            ({"x1": "layer1", "x2": 1}, TypeError, "Unsupported layer type"),
+            (1, TypeError, "Unsupported layer type"),
+        ),
+    )
+    def test_parse_layer_spec_raises(self, mdata, layerspec, exception_type, exception_match):
+        with pytest.raises(exception_type, match=exception_match):
+            MuDataDataset._parse_layer_spec(layerspec, mdata)
 
     @pytest.mark.parametrize("axis", (0, 1, 2))
     def test_alignment(self, mdata, dataset, rng, axis):
@@ -234,28 +280,23 @@ class MuDataDatasetTest:
                 assert np.all(global_idx[local_idx >= 0] == new_global_idx)
 
     def test_getitems(self, mdata, dataset, layer, rng, nonmissing_to_slice):
-        if layer is not None:
-            if isinstance(layer, str):
-                func = lambda modname: layer
-            else:
-                func = lambda modname: layer[modname]
-            mods = {}
-            for modname in mdata.mod.keys():
-                adata = mdata.mod[modname]
-                clayer = func(modname)
-                mods[modname] = AnnData(
-                    X=adata.X if clayer is None else adata.layers[clayer],
-                    obs=adata.obs,
-                    var=adata.var,
-                    obsm=adata.obsm,
-                    varm=adata.varm,
-                )
-            new_mdata = MuData(
-                mods, obs=mdata.obs, var=mdata.var, obsmap=mdata.obsmap, varmap=mdata.varmap, axis=mdata.axis
+        layerfunc = dataset._parse_layer_spec(layer, mdata)
+        mods = {}
+        for modname in mdata.mod.keys():
+            adata = mdata.mod[modname]
+            mods[modname] = AnnData(
+                layers={k: adata.layers[v] if v is not None else adata.X for k, v in layerfunc(modname).items()},
+                obs=adata.obs,
+                var=adata.var,
+                obsm=adata.obsm,
+                varm=adata.varm,
             )
-            new_mdata.obs = mdata.obs
-            new_mdata.var = mdata.var
-            mdata = new_mdata
+        new_mdata = MuData(
+            mods, obs=mdata.obs, var=mdata.var, obsmap=mdata.obsmap, varmap=mdata.varmap, axis=mdata.axis
+        )
+        new_mdata.obs = mdata.obs
+        new_mdata.var = mdata.var
+        mdata = new_mdata
 
         idx = {
             group_name: rng.choice(sample_names.size, size=sample_names.size // 3, replace=False)
@@ -272,16 +313,18 @@ class MuDataDatasetTest:
                     mdata[sample_names, feature_names], group_name=group_name, view_name=view_name
                 )
 
-                assert view.dtype == np.float32
-                X = cdata.X
-                if not sparse.issparse(cdata.X):
-                    assert isinstance(view, np.ndarray)
-                else:
-                    assert sparse.issparse(view)
-                    X = X.toarray()
-                    view = view.toarray()
+                assert cdata.layers.keys() == view.keys()
+                for layer_name, clayer in cdata.layers.items():
+                    cview = view[layer_name]
+                    assert cview.dtype == np.float32
+                    if not sparse.issparse(clayer):
+                        assert isinstance(cview, np.ndarray)
+                    else:
+                        assert sparse.issparse(cview)
+                        clayer = clayer.toarray()
+                        cview = cview.toarray()
 
-                assert np.all(X == view)
+                    assert np.all(clayer == cview)
 
                 cnonmissing_obs = nonmissing_to_slice(
                     np.nonzero(np.isin(sample_names, cdata.obs_names))[0], sample_names.size
@@ -422,6 +465,16 @@ class TestMuDataAxis0Dataset(MuDataDatasetTest):
     def mdata_axis(request):
         return 0
 
+    @pytest.fixture(scope="class", params=(*_LAYERSPECS_SAME_FOR_ALL, *_LAYERSPECS_PER_MODALITY_AXIS0))
+    @staticmethod
+    def layer(request):
+        return request.param
+
+    @pytest.fixture(scope="class", params=_LAYERSPECS_PER_MODALITY_AXIS0)
+    @staticmethod
+    def layerspec_per_modality(request):
+        return request.param
+
     @staticmethod
     def get_varnames(mdata, subset_var, group_name=None, view_name=None):
         varnames = mdata.mod[view_name].var_names
@@ -451,12 +504,12 @@ class TestMuDataAxis0Dataset(MuDataDatasetTest):
     def get_covariates_from_key_params(dataset):
         return (
             dataset.group_names,
-            "view_2",
+            "mod_2",
             slice(None),
             lambda mdata, group_name: mdata[mdata.obs["batch"] == group_name, :],
         )
 
-    def test_instance(self, dataset, mdata_axis):
+    def test_instance(self, dataset):
         assert isinstance(dataset, MuDataAxis0Dataset)
 
     @pytest.mark.parametrize("usedask", [False, True])
@@ -539,6 +592,16 @@ class TestMuDataAxis1Dataset(MuDataDatasetTest):
     def mdata_axis(request):
         return 1
 
+    @pytest.fixture(scope="class", params=(*_LAYERSPECS_SAME_FOR_ALL, *_LAYERSPECS_PER_MODALITY_AXIS1))
+    @staticmethod
+    def layer(request):
+        return request.param
+
+    @pytest.fixture(scope="class", params=_LAYERSPECS_PER_MODALITY_AXIS1)
+    @staticmethod
+    def layerspec_per_modality(request):
+        return request.param
+
     @staticmethod
     def get_varnames(mdata, subset_var, view_name=None, group_name=None):
         mask = mdata.var["batch"] == view_name
@@ -578,13 +641,31 @@ class TestMuDataAxis1Dataset(MuDataDatasetTest):
     def get_covariates_from_key_params(dataset):
         return (
             dataset.view_names,
-            "group_2",
+            "mod_2",
             slice(None, None, -1),
             lambda mdata, view_name: mdata[:, mdata.var["batch"] == view_name],
         )
 
-    def test_instance(self, dataset, mdata_axis):
+    def test_instance(self, dataset):
         assert isinstance(dataset, MuDataAxis1Dataset)
+
+    @pytest.mark.parametrize(
+        ("layerspec", "exception_match"),
+        (
+            ({"mod_0": None, "mod_1": {"x1": None, "x2": "layer1"}}, "The number of specified layers must be the same"),
+            (
+                {
+                    "mod_0": {"x3": None, "x1": "layer1"},
+                    "mod_1": {"x1": None, "x2": "layer1"},
+                    "mod_2": {"x1": "layer1", "x2": None},
+                },
+                "The assignment of layers to names must be the same",
+            ),
+        ),
+    )
+    def test_parse_layer_spec_raises_layernumber(self, mdata, layerspec, exception_match):
+        with pytest.raises(ValueError, match=exception_match):
+            MuDataDataset._parse_layer_spec(layerspec, mdata)
 
     @pytest.mark.parametrize("usedask", [False, True])
     def test_apply_by_group_view(self, mdata, dataset, usedask):

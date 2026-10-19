@@ -49,7 +49,10 @@ class AnnDataDictDataset(MofaFlexDataset):
         self,
         data: Mapping[str, Mapping[str, ad.AnnData]],
         *,
-        layer: Mapping[str, Mapping[str, str | None] | str | None] | str | None = None,
+        layer: Mapping[str, str | None | Mapping[str, str | None]]
+        | Mapping[str, Mapping[str, str | None | Mapping[str, str | None]]]
+        | str
+        | None = None,
         use_obs: Literal["union", "intersection"] = "union",
         use_var: Literal["union", "intersection"] = "union",
         preprocessor: Preprocessor | None = None,
@@ -83,22 +86,119 @@ class AnnDataDictDataset(MofaFlexDataset):
         self.reindex_samples(sample_names)
         self.reindex_features(feature_names)
 
-    def _select_layer(self, layer):
+    @staticmethod
+    def _parse_layer_spec(
+        layer: Mapping[str, str | None | Mapping[str, str | None]]
+        | Mapping[str, Mapping[str, str | None | Mapping[str, str | None]]]
+        | str
+        | None,
+        data: Mapping[str, Mapping[str, ad.AnnData]],
+    ) -> tuple[Callable[[str, str], Mapping[str | None, str | None]], Mapping[str, int]]:
+        layerfunc = None
+        n_layers_per_view = {}
         if layer is None:
-            return
+            layerfunc = lambda group_name, view_name: {None: layer}
+        elif isinstance(layer, str):
+            for group_name, group in data.items():
+                for view_name, view in group.items():
+                    if layer not in view.layers:
+                        raise ValueError(f"Layer {layer} not found in group {group_name} for view {view_name}.")
+            layerfunc = lambda group_name, view_name: {None: layer}
+        elif isinstance(layer, Mapping):
+            if all(layer.keys() <= group.keys() for group in data.values()):  # separate for each view, same for group
+                for view_name, view_layer in layer.items():
+                    if isinstance(view_layer, Mapping):
+                        for layer_key in view_layer.values():
+                            for group_name, group in data.items():
+                                if layer_key is not None and layer_key not in group[view_name].layers:
+                                    raise ValueError(
+                                        f"Layer {layer_key} not found in group {group_name} for view {view_name}."
+                                    )
+                        n_layers_per_view[view_name] = len(view_layer)
+                    elif isinstance(view_layer, str):
+                        for group_name, group in data.items():
+                            if view_layer not in group[view_name].layers:
+                                raise ValueError(
+                                    f"Layer {view_layer} not found in group {group_name} for view {view_name}."
+                                )
+                    elif view_layer is not None:
+                        raise TypeError(f"Unsupported layer type {type(view_layer).__name__} for view {view_name}.")
+                layerfunc = lambda group_name, view_name: (
+                    {None: clayer} if isinstance(clayer := layer.get(view_name), str | None) else clayer
+                )
+            elif all(isinstance(v, Mapping) for v in layer.values()):  # separate for each group / view combination
+                for group_name, group_layers in layer.items():
+                    if group_name not in data:
+                        raise ValueError(f"Layer specifies group {group_name}, but it does not exist.")
+                    group = data[group_name]
+                    for view_name, view_layers in group_layers.items():
+                        if view_name not in group:
+                            raise ValueError(
+                                f"Layer specifies view {view_name} for group {group_name}, but it does not exist."
+                            )
+                        if isinstance(view_layers, str) and view_layers not in group[view_name].layers:
+                            raise ValueError(
+                                f"Layer {view_layers} not found in group {group_name} for view {view_name}."
+                            )
 
-        if isinstance(layer, str):
-            layerfunc = lambda group_name, view_name: layer
-        elif isinstance(layer, Mapping) and all(
-            isinstance(group, Mapping) and all(isinstance(view, str | None) for view in group.values())
-            for group in layer.values()
-        ):
-            layerfunc = lambda group_name, view_name: layer[group_name].get(view_name)
-        elif isinstance(layer, Mapping) and all(isinstance(view, str | None) for view in layer.values()):
-            layerfunc = lambda group_name, view_name: layer.get(view_name)
+                layers_by_view = defaultdict(set)
+                for group_name, group in data.items():
+                    for view_name in group.keys():
+                        view_layer = layer[group_name].get(view_name)
+                        if isinstance(view_layer, Mapping):
+                            layers_by_view[view_name].add(tuple(sorted(view_layer.keys())))
+                        elif isinstance(view_layer, str | None):
+                            layers_by_view[view_name].add((None,))
+                        else:
+                            raise TypeError(
+                                f"Unsupported layer type {type(view_layer).__name__} for group {group_name} view {view_name}."
+                            )
+                for view_name, layers in layers_by_view.items():
+                    if len(layers) > 1:
+                        if len({len(clayers) for clayers in layers}) > 1:
+                            raise ValueError(
+                                f"The number of specified layers in view {view_name} must be the same for all groups."
+                            )
+                        else:
+                            raise ValueError(
+                                f"The assignment of layers to names in view {view_name} must be the same for all groups."
+                            )
+                    n_layers_per_view[view_name] = len(next(iter(layers)))
+                layerfunc = lambda group_name, view_name: (
+                    {None: clayer} if isinstance(clayer := layer[group_name].get(view_name), str | None) else clayer
+                )
+            else:  # same for all
+                for clayer in layer.values():
+                    if not isinstance(clayer, None | str):
+                        raise TypeError(f"Unsupported layer type {type(clayer).__name__}.")
+                n_layers_per_view = {}
+                for group_name, group in data.items():
+                    for view_name, view in group.items():
+                        for layer_key in layer.values():
+                            if layer_key is not None and layer_key not in view.layers:
+                                raise ValueError(
+                                    f"Layer {layer_key} not found in group {group_name} for view {view_name}."
+                                )
+                        n_layers_per_view[view_name] = len(layer)
+                layerfunc = lambda group_name, view_name: layer
         else:
-            raise TypeError("Unknown type of `layer` argument.")
+            raise TypeError(f"Unsupported layer type {type(layer).__name__}.")
 
+        if layerfunc is None:
+            raise ValueError("Unsupported layer argument.")
+        return layerfunc, n_layers_per_view
+
+    def _select_layer(
+        self,
+        layer: Mapping[str, str | None | Mapping[str, str | None]]
+        | Mapping[str, Mapping[str, str | None | Mapping[str, str | None]]]
+        | str
+        | None = None,
+    ):
+        layerfunc, self._n_layers_per_view = self._parse_layer_spec(layer, self._data)
+        for view_name in self.view_names:
+            if view_name not in self._n_layers_per_view:
+                self._n_layers_per_view[view_name] = 1
         self._data = {
             group_name: {
                 view_name: select_anndata_layer(view, layerfunc(group_name, view_name))
@@ -222,6 +322,10 @@ class AnnDataDictDataset(MofaFlexDataset):
     def feature_names(self) -> dict[str, Vector[str]]:
         return {view_name: var.to_numpy() for view_name, var in self._aligned_var.items()}
 
+    @property
+    def n_layers(self) -> dict[str, int]:
+        return self._n_layers_per_view
+
     def __getitems__(self, idx: Mapping[str, int | Sequence[int]]) -> dict[str, dict]:
         data = {}
         nonmissing_obs = {}
@@ -252,12 +356,12 @@ class AnnDataDictDataset(MofaFlexDataset):
 
                 if not isinstance(cvarmap, slice) and not isinstance(cobsmap, slice):
                     cobsmap, cvarmap = np.ix_(cobsmap, cvarmap)
-                arr = view.X[cobsmap, cvarmap]
+                arr = {k: v[cobsmap, cvarmap] for k, v in view.layers.items()}
                 arr, gnonmissing_obs[view_name], gnonmissing_var[view_name] = self.preprocessor(
                     arr, cnonmissing_obs, cnonmissing_var, group_name, view_name
                 )
                 if self.cast_to is not None:
-                    arr = arr.astype(self.cast_to, copy=False)
+                    arr = {k: v.astype(self.cast_to, copy=False) for k, v in arr.items()}
                 group[view_name] = arr
             data[group_name] = group
             idx[group_name] = np.asarray(group_idx)
@@ -341,12 +445,14 @@ class AnnDataDictDataset(MofaFlexDataset):
         dfs = []
         for group_name, group in self._data.items():
             for view_name, view in group.items():
-                if sparse.issparse(view.X):
-                    viewmissing = view.X.copy()
-                    viewmissing.data = np.isnan(viewmissing.data)
-                    viewmissing = np.asarray(viewmissing.sum(axis=1)).squeeze() == viewmissing.shape[1]
-                else:
-                    viewmissing = np.isnan(view.X).all(axis=1)
+                viewmissing = np.zeros(view.n_obs, dtype=np.bool)
+                for arr in view.layers.values():
+                    if sparse.issparse(arr):
+                        cviewmissing = arr.copy()
+                        cviewmissing.data = np.isnan(cviewmissing.data)
+                        viewmissing |= np.asarray(cviewmissing.sum(axis=1)).squeeze() == cviewmissing.shape[1]
+                    else:
+                        viewmissing |= np.isnan(arr).all(axis=1)
                 viewmissing = self.align_local_array_to_global(
                     viewmissing, group_name, view_name, align_to=0, fill_value=True
                 )
@@ -512,7 +618,9 @@ class AnnDataDictDataset(MofaFlexDataset):
             if convert:
                 for group_name, cdata in data.items():
                     cdata = cdata.copy()
-                    cdata.X = cdata.X.astype(np.promote_types(cdata.X.dtype, type(np.nan)))
+                    cdata.layers = {
+                        k: v.astype(np.promote_types(v.dtype, type(np.nan))) for k, v in cdata.layers.items()
+                    }
                     data[group_name] = cdata
             used = self._used_var[view_name] if isinstance(self._used_var, dict) else self._used_var
             data = ad.concat(
@@ -560,7 +668,9 @@ class AnnDataDictDataset(MofaFlexDataset):
             if convert:
                 for view_name, cdata in data.items():
                     cdata = cdata.copy()
-                    cdata.X = cdata.X.astype(np.promote_types(cdata.X.dtype, type(np.nan)))
+                    cdata.layers = {
+                        k: v.astype(np.promote_types(v.dtype, type(np.nan))) for k, v in cdata.layers.items()
+                    }
                     data[view_name] = cdata
             used = self._used_obs[group_name] if isinstance(self._used_obs, dict) else self._used_obs
             data = ad.concat(
