@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 import anndata as ad
 import numpy as np
 import pandas as pd
@@ -53,7 +55,7 @@ def subset_var(request):
     return request.param
 
 
-@pytest.fixture(scope="module", params=(None, "layer1"))
+@pytest.fixture(scope="module", params=(None, "layer1", {"x1": None, "x2": "layer1"}))
 def layer(request):
     return request.param
 
@@ -87,6 +89,30 @@ def test_properties(adata, dataset, subset_var):
 
         assert np.all(view_names == cvarnames)
         assert dataset.n_features[view_name] == cvarnames.size
+
+
+@pytest.mark.parametrize("layerspec", (None, "layer1", {"x1": None, "x2": "layer1"}))
+def test_parse_layer_spec(adata, layerspec):
+    layer = AnnDataDataset._parse_layer_spec(layerspec, adata)
+
+    if not isinstance(layerspec, Mapping):
+        assert layer == {None: layerspec}
+    else:
+        assert layer == layerspec
+
+
+@pytest.mark.parametrize(
+    ("layerspec", "exception_type", "exception_match"),
+    (
+        ("layer4", ValueError, "Layer layer4 not found"),
+        ({"x1": "layer1", "x2": "layer4"}, ValueError, "Layer layer4 not found"),
+        ({"x1": "layer1", "x2": 1}, TypeError, "Unsupported layer type"),
+        (1, TypeError, "Unsupported layer type"),
+    ),
+)
+def test_parse_layer_spec_raises(adata, layerspec, exception_type, exception_match):
+    with pytest.raises(exception_type, match=exception_match):
+        AnnDataDataset._parse_layer_spec(layerspec, adata)
 
 
 @pytest.mark.parametrize("axis", (0, 1, 2))
@@ -185,8 +211,13 @@ def test_index_mapping(adata, dataset, rng):
 
 
 def test_getitems(adata, dataset, layer, rng):
-    if layer is not None:
-        adata = AnnData(adata.layers[layer], obs=adata.obs, var=adata.var)
+    adata = AnnData(
+        layers={
+            k: adata.layers[v] if v is not None else adata.X for k, v in dataset._parse_layer_spec(layer, adata).items()
+        },
+        obs=adata.obs,
+        var=adata.var,
+    )
 
     idx = {
         group_name: rng.choice(sample_names.size, size=sample_names.size // 3, replace=False)
@@ -201,16 +232,19 @@ def test_getitems(adata, dataset, layer, rng):
             feature_names = dataset.feature_names[view_name]
             cdata = adata[sample_names, feature_names].copy()
 
-            assert view.dtype == np.float32
-            X = cdata.X
-            if not sparse.issparse(X):
-                assert isinstance(view, np.ndarray)
-            else:
-                assert sparse.issparse(view)
-                X = X.toarray()
-                view = view.toarray()
+            assert cdata.layers.keys() == view.keys()
+            for layer_name, clayer in cdata.layers.items():
+                cview = view[layer_name]
+                assert cview.dtype == np.float32
+                if not sparse.issparse(clayer):
+                    assert isinstance(cview, np.ndarray)
+                else:
+                    assert sparse.issparse(cview)
+                    clayer = clayer.toarray()
+                    cview = cview.toarray()
 
-            assert np.all(X == view)
+                assert np.all(clayer == cview)
+
             assert np.all(items["nonmissing_samples"][group_name][view_name] == slice(None))
             assert items["nonmissing_features"][group_name][view_name] == slice(None)
 
