@@ -21,7 +21,10 @@ def have_dask():
     return find_spec("dask") is not None
 
 
-def array_to_dask(arr: PossiblySparseMatrix | pd.DataFrame):
+def array_to_dask(arr: PossiblySparseMatrix | pd.DataFrame | None):
+    if arr is None:
+        return arr
+
     import dask.array as da
     import dask.dataframe as dd
 
@@ -45,14 +48,15 @@ def from_dask(data):
 
 def anndata_to_dask(adata: AnnData):
     if adata.is_view:
-        full_dask_adata = AnnData(
-            X=array_to_dask(adata._adata_ref.X), obs=adata._adata_ref.obs, var=adata._adata_ref.var
-        )  # AnnData does not support Dask DataFrames for var and obs
+        full_dask_adata = anndata_to_dask(adata._adata_ref)
         dask_adata = full_dask_adata[adata._oidx, adata._vidx]
     else:
         dask_adata = AnnData(
-            X=array_to_dask(adata.X), var=adata.var, obs=adata.obs
-        )  # AnnData does not support Dask DataFrames for var and obs
+            X=array_to_dask(adata.X),
+            layers={k: array_to_dask(v) for k, v in adata.layers.items()},
+            var=adata.var, # AnnData does not support Dask DataFrames for var and obs
+            obs=adata.obs,
+        )
     return dask_adata
 
 
