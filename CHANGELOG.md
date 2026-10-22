@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning][].
   (e.g. the annotation-informed factors of an `InformedHorseshoe` prior, dropping the uninformed dense ones).
 - It is now possible to disable the progress bar during training and to control its update interval.
 - It is now possible to disable ELBO scaling.
+- Beta-binomial likelihood for analysis of paired count data.
 
 ### Changed
 

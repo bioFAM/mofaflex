@@ -1,13 +1,11 @@
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from types import MappingProxyType, ModuleType
+from types import MappingProxyType
 from typing import Any, NamedTuple
 
 import numpy as np
 from anndata import AnnData
-from array_api_compat import array_namespace
-from scipy.sparse import issparse
 from sklearn.experimental import enable_iterative_imputer  # noqa: F401
 from sklearn.impute import IterativeImputer
 from sklearn.linear_model import BayesianRidge
@@ -58,7 +56,7 @@ class Likelihood(DynamicAPIMixin, SaveStateMixin, ABC):
         self._nonnegative = nonnegative
         self._feature_names = data.feature_names[view_name]
 
-    def get_pyro_likelihood(self, data: MofaFlexDataset, sample_dim: int, feature_dim: int):
+    def get_pyro_likelihood(self, data: MofaFlexDataset, sample_dim: int, feature_dim: int) -> PyroLikelihood:
         """Set up a Pyro likelihood object.
 
         Subclasses must not reimpllement this method, but `_get_pyro_likelihood`.
@@ -115,12 +113,11 @@ class Likelihood(DynamicAPIMixin, SaveStateMixin, ABC):
 
     @classmethod
     @abstractmethod
-    def _validate(cls, data: Mapping[str | None, tuple[Vector[np.number], ModuleType]], view_name: str) -> str | None:
+    def _validate(cls, adata: AnnData, view_name: str) -> str | None:
         """Validate that the current likelihood is suitable for the given data.
 
         Args:
-            data: The data. Can have multiple layers. First tuple element is the data for the layer, the second is the
-                array-API namespace for it.
+            adata: The data. Can have multiple layers.
             view_name: The view name.
 
         Returns:
@@ -137,14 +134,7 @@ class Likelihood(DynamicAPIMixin, SaveStateMixin, ABC):
             group_name: The group name.
             view_name: The view name.
         """
-        data = {}
-        for k, v in view.layers.items():
-            if issparse(v):
-                v = v.data
-            xp = array_namespace(v)
-            data[k] = v[~xp.isnan(v)], xp
-
-        if (msg := cls._validate(data, view_name)) is not None:
+        if (msg := cls._validate(view, view_name)) is not None:
             raise ValueError(msg)
 
     @classmethod
@@ -156,17 +146,10 @@ class Likelihood(DynamicAPIMixin, SaveStateMixin, ABC):
             group_name: The group name.
             view_name: The view name.
         """
-        data = {}
-        for k, v in view.layers.items():
-            if issparse(v):
-                v = v.data
-            xp = array_namespace(v)
-            data[k] = v[~xp.isnan(v)], xp
-
         inferred = {
             subcls: subcls._priority
             for subcls in __class__._registry.values()
-            if subcls._validate(data, view_name) is None
+            if subcls._validate(view, view_name) is None
         }
         if not inferred:
             raise ValueError(f"Could not infer likelihood for view {view_name}.")
@@ -191,6 +174,10 @@ class Likelihood(DynamicAPIMixin, SaveStateMixin, ABC):
         sVb = np.sqrt(1 + dVb**2)
         sVa = np.sqrt(1 + dVa**2)
         return 1 / (16 * nu2**2) * (np.log((dVb + sVb) / (dVa + sVa)) + dVb * sVb - dVa * sVa) ** 2
+
+    @classmethod
+    def _dV(cls, a: np.ndarray[tuple[Any, ...], np.floating], b: np.ndarray[tuple[Any, ...], np.floating], nu1: float):
+        return (1 + nu1**2) * (b - a) ** 2
 
     @abstractmethod
     def _r2_impl(
@@ -308,8 +295,8 @@ class Likelihood(DynamicAPIMixin, SaveStateMixin, ABC):
             )
         else:
             r2 = self._deviance_explained_impl(y_true, y_pred, group_name, sample_idx, feature_idx)
-            if isinstance(r2, LogLikelihoods):
-                r2 = R2(r2.saturated - r2.model, r2.saturated - r2.null)
+        if isinstance(r2, LogLikelihoods):
+            r2 = R2(r2.saturated - r2.model, r2.saturated - r2.null)
 
         # np.max, in contrast to max, preserves NaNs, which the caller warns about
         return np.max((0.0, 1.0 - np.divide(r2.ss_res, r2.ss_tot)))
