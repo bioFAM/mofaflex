@@ -12,7 +12,7 @@ from scipy.stats import betabinom
 
 from ..datasets import MofaFlexDataset
 from ..settings import settings
-from ..utils import Matrix, Vector, nanmean
+from ..utils import Matrix, Vector, nanmean, wherenan
 from .base import R2, Likelihood, LogLikelihoods
 from .pyro import BetaBinomial as PyroBetaBinomial
 from .pyro import Likelihood as PyroLikelihood
@@ -71,7 +71,24 @@ class BetaBinomial(Likelihood):
         if not {"sample", "total"} <= adata.layers.keys():
             return f"The {cls.__name__} likelihood requires two layers named 'sample' and 'total', got {tuple(adata.layers.keys())} for view {view_name}."
         sample, total = adata.layers["sample"], adata.layers["total"]
+
         valid = sample <= total
+        sample_nanidx = wherenan(sample)
+        total_nanidx = wherenan(total)
+        try:
+            valid[sample_nanidx] = valid[total_nanidx] = True
+        except NotImplementedError:  # dask only supports fancy indexing along one axis
+
+            def block_mask(block_info=None):
+                idx = block_info[None]["array-location"]
+                return np.isnan(sample[slice(*idx[0]), slice(*idx[1])]) | np.isnan(
+                    total[slice(*idx[0]), slice(*idx[1])]
+                )
+
+            import dask.array as da
+
+            mask = da.map_blocks(block_mask, chunks=valid.chunks, dtype=bool)
+            valid |= mask
         if issparse(valid):
             valid = valid.data
         xp = array_namespace(valid)
@@ -79,6 +96,21 @@ class BetaBinomial(Likelihood):
             return (
                 f"Some values in the 'sample' layer are greater than values in the 'total' layer in view {view_name}."
             )
+
+        if issparse(sample):
+            sample = sample.data
+        xp = array_namespace(sample)
+        sample = sample[~xp.isnan(sample)]
+        if not xp.allclose(sample, xp.round(sample)) or sample.min() < 0:
+            return f"The {cls.__name__} likelihood in view {view_name} must be used with count (non-negative integer) data (got non-count data for the 'sample' layer)."
+
+        if issparse(total):
+            total = total.data
+        xp = array_namespace(total)
+        total = total[~xp.isnan(total)]
+        if not xp.allclose(total, xp.round(total)) or total.min() < 0:
+            return f"The {cls.__name__} likelihood in view {view_name} must be used with count (non-negative integer) data (got non-count data for the 'total' layer)."
+
         return None
 
     def _logpmf(
