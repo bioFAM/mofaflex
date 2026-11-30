@@ -12,7 +12,7 @@ repos:
       - id: biome-format
         exclude: ^\.cruft\.json$ # inconsistent indentation with cruft - file never to be modified manually.
   - repo: https://github.com/tox-dev/pyproject-fmt
-    rev: 02ef6d1c28994054a843e58604e1a343faa42987 # frozen: v2.31.2
+    rev: 57a6a0179af6096bc1f791cf92d4b0c3aaa84c41  # frozen: v2.31.3
     hooks:
       - id: pyproject-fmt
   - repo: https://github.com/astral-sh/ruff-pre-commit
