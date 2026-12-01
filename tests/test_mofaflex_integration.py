@@ -229,6 +229,23 @@ def test_integration(
         with pytest.raises(AttributeError, match="is only available when using the 'InformedHorseshoe' prior"):
             model.get_weight_annotations()
 
+    if argname in ("factor_prior", "weight_prior") and (
+        isinstance(argval, priors.SpikeSlab | priors.GSFA) or argval == "SpikeSlab"
+    ):
+        if argname == "factor_prior":
+            method = model.get_factors
+            shape0 = model.n_samples
+        else:
+            method = model.get_weights
+            shape0 = model.n_features
+        for moment in ("mean", "std"):
+            for sparse_type in ("raw", "mix", "thresh"):
+                results = method(moment=moment, sparse_type=sparse_type)
+                for name, cresults in results.items():
+                    assert isinstance(cresults, pd.DataFrame)
+                    assert cresults.shape[0] == shape0[name]
+                    assert cresults.shape[1] == model.n_total_factors
+
     if fitargs.get("save_path") is not False:
         loaded_model = MOFAFLEX.load(path=next(iter(tmp_path.glob("*.h5"))))
 
