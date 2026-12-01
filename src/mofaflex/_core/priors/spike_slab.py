@@ -147,13 +147,13 @@ class SpikeSlab(Prior):
                 cresults = cresults * self._probabilities[name]
             else:
                 p = self._probabilities[name]
-                a = self._precisions.mean[name][:, None]
-                cresults = np.sqrt(cresults**2 * p * (1 - p) + p * results.std[name] ** 2 + (1 - p) / a**2)
+                a = self._precisions.mean[name]
+                cresults = np.sqrt(results.mean[name] ** 2 * p * (1 - p) + p * cresults**2 + (1 - p) / a**2)
         elif sparse_type == "thresh":
             if moment == "mean":
-                cresults = cresults * (cresults >= 0.5)
+                cresults = cresults * (self._probabilities[name] >= 0.5)
             else:
-                cresults = 1 / self._precisions.mean[name]
+                cresults = np.where(self._probabilities[name] >= 0.5, cresults, 1 / self._precisions.mean[name])
         return cresults
 
     def postprocess_results(

@@ -217,14 +217,13 @@ class GSFA(Prior, weights=False):
                 cbeta = cbeta * self._probabilities[name]
             else:
                 p = self._probabilities[name]
-                a = self._precisions.mean[name][:, None]
-                cbeta = np.sqrt(cbeta**2 * p * (1 - p) + p * self._beta.std[name] ** 2 + (1 - p) / a**2)
+                a = self._precisions.mean[name]
+                cbeta = np.sqrt(self._beta.mean[name] ** 2 * p * (1 - p) + p * self._beta.std[name] ** 2 + (1 - p) / a)
         elif sparse_type == "thresh":
             if moment == "mean":
                 cbeta = cbeta * (self._probabilities[name] >= 0.5)
             else:
-                mask = self._probabilities[name] < 0.5
-                cbeta[mask] = 1 / self._precisions.mean[name][mask]
+                cbeta = np.where(self._probabilities[name] >= 0.5, cbeta, 1 / np.sqrt(self._precisions.mean[name]))
 
         return self._targets[name].to_numpy().astype(cbeta.dtype) @ cbeta
 
