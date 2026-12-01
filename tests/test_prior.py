@@ -1,8 +1,9 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 from mofaflex._core.api.utils import APIType
-from mofaflex._core.priors import Normal, Prior
+from mofaflex._core.priors import GSFA, Normal, Prior, SpikeSlab
 from mofaflex._core.terms import MofaFlex, mofaflex
 from mofaflex._core.utils import MeanStd
 
@@ -187,3 +188,63 @@ def test_saveload(dummyprior):
     assert dummyprior._prop == loaded._prop
     assert dummyprior._meanstdprop == loaded._meanstdprop
     assert dummyprior._customsave == loaded._customsave
+
+
+def test_spike_slab_postprocess_results():
+    prior = SpikeSlab(["view_1"])
+    probs = np.array([[0.9, 0.2, 0.5], [0.1, 0.8, 0.4]])
+    precisions = np.array([[2.0, 4.0, 5.0]])
+    mean = np.array([[-2.0, 0.3, 0.1], [3.0, -1.5, 2.0]])
+    std = np.array([[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]])
+
+    prior._probabilities = {"view_1": probs}
+    prior._precisions = MeanStd(mean={"view_1": precisions}, std={"view_1": np.full_like(precisions, 0.1)})
+    results = MeanStd(mean={"view_1": mean.copy()}, std={"view_1": std.copy()})
+
+    mix_mean = prior.postprocess_results(results, "mean", "view_1", sparse_type="mix")
+    np.testing.assert_allclose(mix_mean, mean * probs)
+
+    mix_std = prior.postprocess_results(results, "std", "view_1", sparse_type="mix")
+    assert mix_std.shape == mean.shape
+    expected_mix_std = np.sqrt(mean**2 * probs * (1 - probs) + probs * std**2 + (1 - probs) / precisions**2)
+    np.testing.assert_allclose(mix_std, expected_mix_std)
+
+    thresh_mean = prior.postprocess_results(results, "mean", "view_1", sparse_type="thresh")
+    np.testing.assert_allclose(thresh_mean, mean * (probs >= 0.5))
+
+    thresh_std = prior.postprocess_results(results, "std", "view_1", sparse_type="thresh")
+    assert thresh_std.shape == std.shape
+    expected_thresh_std = np.where(probs >= 0.5, std, 1 / precisions)
+    np.testing.assert_allclose(thresh_std, expected_thresh_std)
+    np.testing.assert_allclose(results.std["view_1"], std)
+
+
+def test_gsfa_postprocess_results():
+    prior = GSFA(["group_1"], targets_obsm_key="targets")
+    targets = np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
+    probs = np.array([[0.9, 0.2, 0.5], [0.1, 0.8, 0.4]])
+    precisions = np.array([[4.0], [9.0]])
+    beta_mean = np.array([[-2.0, 0.3, 0.1], [3.0, -1.5, 2.0]])
+    beta_std = np.array([[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]])
+
+    prior._targets = {"group_1": pd.DataFrame(targets)}
+    prior._probabilities = {"group_1": probs}
+    prior._precisions = MeanStd(mean={"group_1": precisions}, std={"group_1": np.full_like(precisions, 0.1)})
+    prior._beta = MeanStd(mean={"group_1": beta_mean.copy()}, std={"group_1": beta_std.copy()})
+
+    mix_mean = prior.postprocess_results(None, "mean", "group_1", sparse_type="mix")
+    np.testing.assert_allclose(mix_mean, targets @ (beta_mean * probs))
+
+    mix_std = prior.postprocess_results(None, "std", "group_1", sparse_type="mix")
+    assert mix_std.shape == (3, 3)
+    expected_beta_mix_std = np.sqrt(beta_mean**2 * probs * (1 - probs) + probs * beta_std**2 + (1 - probs) / precisions)
+    np.testing.assert_allclose(mix_std, targets @ expected_beta_mix_std)
+
+    thresh_mean = prior.postprocess_results(None, "mean", "group_1", sparse_type="thresh")
+    np.testing.assert_allclose(thresh_mean, targets @ (beta_mean * (probs >= 0.5)))
+
+    thresh_std = prior.postprocess_results(None, "std", "group_1", sparse_type="thresh")
+    assert thresh_std.shape == (3, 3)
+    expected_beta_thresh_std = np.where(probs >= 0.5, beta_std, 1 / np.sqrt(precisions))
+    np.testing.assert_allclose(thresh_std, targets @ expected_beta_thresh_std)
+    np.testing.assert_allclose(prior._beta.std["group_1"], beta_std)
