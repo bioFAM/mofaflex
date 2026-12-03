@@ -11,7 +11,7 @@ from scipy.sparse import issparse
 from ..settings import settings
 from ..utils import Vector
 from .base import ApplyCallable, ApplyToCallable, MofaFlexDataset, Preprocessor
-from .utils import anndata_to_dask, apply_to_nested, from_dask, have_dask, select_anndata_layer, warn_dask
+from .utils import anndata_to_dask, from_dask, have_dask, select_anndata_layer, warn_dask
 
 T = TypeVar("T")
 _logger = logging.getLogger(__name__)
@@ -279,8 +279,7 @@ class AnnDataDataset(MofaFlexDataset):
         data = self._data_for_apply()
         ret = {}
         for group_name, group_idx in self._groups.items():
-            cret = func(data[group_idx, :], group_name, **kwargs, **gkwargs[group_name])
-            ret[group_name] = apply_to_nested(cret, from_dask)
+            ret[group_name] = from_dask(func(data[group_idx, :], group_name, **kwargs, **gkwargs[group_name]))
         return ret
 
     def _apply_to_group(
@@ -288,11 +287,7 @@ class AnnDataDataset(MofaFlexDataset):
     ) -> dict[str, T]:
         data = self._data_for_apply()
         data = data[self._groups[group_name], :]
-        return {
-            self._view_name: apply_to_nested(
-                func(data, self._view_name, **kwargs, **vkwargs[self._view_name]), from_dask
-            )
-        }
+        return {self._view_name: from_dask(func(data, self._view_name, **kwargs, **vkwargs[self._view_name]))}
 
     def _apply_by_group_view(
         self,
@@ -307,15 +302,14 @@ class AnnDataDataset(MofaFlexDataset):
         for group_name in group_names:
             group_idx = self._groups[group_name]
             ret[group_name] = {
-                self._view_name: apply_to_nested(
+                self._view_name: from_dask(
                     func(
                         data[group_idx, :],
                         group_name,
                         self._view_name,
                         **kwargs,
                         **gvkwargs[group_name][self._view_name],
-                    ),
-                    from_dask,
+                    )
                 )
             }
         return ret
@@ -336,7 +330,5 @@ class AnnDataDataset(MofaFlexDataset):
         for group_name in group_names:
             group_idx = self._groups[group_name]
             subdata = data[group_idx, :]
-            ret[group_name] = apply_to_nested(
-                func(subdata, group_name, np.broadcast_to(self._view_name, (subdata.n_obs,))), from_dask
-            )
+            ret[group_name] = from_dask(func(subdata, group_name, np.broadcast_to(self._view_name, (subdata.n_obs,))))
         return ret

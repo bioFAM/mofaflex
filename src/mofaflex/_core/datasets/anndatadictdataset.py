@@ -12,16 +12,7 @@ from scipy import sparse
 from ..settings import settings
 from ..utils import Vector
 from .base import ApplyCallable, ApplyToCallable, MofaFlexDataset, Preprocessor
-from .utils import (
-    AlignmentMap,
-    align_dataframe,
-    anndata_to_dask,
-    apply_to_nested,
-    from_dask,
-    have_dask,
-    select_anndata_layer,
-    warn_dask,
-)
+from .utils import AlignmentMap, align_dataframe, anndata_to_dask, from_dask, have_dask, select_anndata_layer, warn_dask
 
 T = TypeVar("T")
 _logger = logging.getLogger(__name__)
@@ -466,8 +457,7 @@ class AnnDataDictDataset(MofaFlexDataset):
         ret = {}
         for group_name in self.group_names:
             view = self._view_for_apply(group_name, view_name)
-            cret = func(view, group_name, **kwargs, **gkwargs[group_name])
-            ret[group_name] = apply_to_nested(cret, from_dask)
+            ret[group_name] = from_dask(func(view, group_name, **kwargs, **gkwargs[group_name]))
         return ret
 
     def _apply_to_group(
@@ -476,8 +466,7 @@ class AnnDataDictDataset(MofaFlexDataset):
         ret = {}
         for view_name in self.view_names:
             view = self._view_for_apply(group_name, view_name)
-            cret = func(view, view_name, **kwargs, **vkwargs[view_name])
-            ret[group_name] = apply_to_nested(cret, from_dask)
+            ret[group_name] = from_dask(func(view, view_name, **kwargs, **vkwargs[view_name]))
         return ret
 
     def _apply_by_group_view(
@@ -496,8 +485,9 @@ class AnnDataDictDataset(MofaFlexDataset):
             cret = {}
             for view_name in view_names:
                 view = self._view_for_apply(group_name, view_name)
-                ccret = func(view, group_name, view_name, **kwargs, **gvkwargs[group_name][view_name])
-                cret[view_name] = apply_to_nested(ccret, from_dask)
+                cret[view_name] = from_dask(
+                    func(view, group_name, view_name, **kwargs, **gvkwargs[group_name][view_name])
+                )
             ret[group_name] = cret
         return ret
 
@@ -540,8 +530,9 @@ class AnnDataDictDataset(MofaFlexDataset):
             ):
                 data = data[:, self._aligned_var[view_name]]
 
-            cret = func(data, data.obs["__group"].to_numpy(), view_name, **kwargs, **vkwargs[view_name])
-            ret[view_name] = apply_to_nested(cret, from_dask)
+            ret[view_name] = from_dask(
+                func(data, data.obs["__group"].to_numpy(), view_name, **kwargs, **vkwargs[view_name])
+            )
 
         return ret
 
@@ -586,7 +577,8 @@ class AnnDataDictDataset(MofaFlexDataset):
             ):
                 data = data[self._aligned_obs[group_name], :]
 
-            cret = func(data, group_name, data.var["__view"].to_numpy(), **kwargs, **gkwargs[group_name])
-            ret[group_name] = apply_to_nested(cret, from_dask)
+            ret[group_name] = from_dask(
+                func(data, group_name, data.var["__view"].to_numpy(), **kwargs, **gkwargs[group_name])
+            )
 
         return ret

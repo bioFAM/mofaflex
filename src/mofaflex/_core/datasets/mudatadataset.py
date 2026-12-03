@@ -16,7 +16,6 @@ from .base import ApplyCallable, ApplyToCallable, MofaFlexDataset, Preprocessor
 from .utils import (
     align_dataframe,
     anndata_to_dask,
-    apply_to_nested,
     array_to_dask,
     from_dask,
     have_dask,
@@ -415,10 +414,14 @@ class MuDataDataset(MofaFlexDataset):
         data = self._data_for_apply()
         ret = {}
         for group_name, group_idx in self._groups.items():
-            cret = func(
-                data[(group_idx, slice(None))[self._subset_reorder]][name], group_name, **kwargs, **gkwargs[group_name]
+            ret[group_name] = from_dask(
+                func(
+                    data[(group_idx, slice(None))[self._subset_reorder]][name],
+                    group_name,
+                    **kwargs,
+                    **gkwargs[group_name],
+                )
             )
-            ret[group_name] = apply_to_nested(cret, from_dask)
         return ret
 
     def _apply_to_axis(
@@ -428,8 +431,7 @@ class MuDataDataset(MofaFlexDataset):
         ret = {}
         data = data[(self._groups[name], slice(None))[self._subset_reorder]]
         for modname, mod in data.mod.items():
-            cret = func(mod, modname, **kwargs, **gkwargs[modname])
-            ret[modname] = apply_to_nested(cret, from_dask)
+            ret[modname] = from_dask(func(mod, modname, **kwargs, **gkwargs[modname]))
         return ret
 
     def _apply_by_axis_complement(
@@ -463,8 +465,7 @@ class MuDataDataset(MofaFlexDataset):
                 modidx = modidx[modidx > 0] - 1
                 groups[modidx] = group
 
-            cret = func(mod, *(groups, modname)[self._subset_reorder], **kwargs, **gkwargs[modname])
-            ret[modname] = apply_to_nested(cret, from_dask)
+            ret[modname] = from_dask(func(mod, *(groups, modname)[self._subset_reorder], **kwargs, **gkwargs[modname]))
         return ret
 
     def _apply_by_axis(
@@ -503,13 +504,14 @@ class MuDataDataset(MofaFlexDataset):
             )
             if (getattr(gdata, namesattr) != getattr(subdata, namesattr)).any():
                 gdata = gdata[(getattr(subdata, namesattr), slice(None))[self._subset_reorder]]
-            cret = func(
-                gdata,
-                *(group_name, getattr(gdata, attr)["____concat"].to_numpy())[self._subset_reorder],
-                **kwargs,
-                **gkwargs[group_name],
+            ret[group_name] = from_dask(
+                func(
+                    gdata,
+                    *(group_name, getattr(gdata, attr)["____concat"].to_numpy())[self._subset_reorder],
+                    **kwargs,
+                    **gkwargs[group_name],
+                )
             )
-            ret[group_name] = apply_to_nested(cret, from_dask)
         return ret
 
 
@@ -678,8 +680,9 @@ class MuDataAxis0Dataset(MuDataDataset):
             cret = {}
             subdata = data[group_idx, :]
             for modname in view_names:
-                ccret = func(subdata.mod[modname], group_name, modname, **kwargs, **gvkwargs[group_name][modname])
-                cret[modname] = apply_to_nested(ccret, from_dask)
+                cret[modname] = from_dask(
+                    func(subdata.mod[modname], group_name, modname, **kwargs, **gvkwargs[group_name][modname])
+                )
             ret[group_name] = cret
         return ret
 

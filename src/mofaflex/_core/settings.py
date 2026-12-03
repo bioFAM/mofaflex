@@ -15,9 +15,6 @@ class Settings:
     use_dask: bool = True
     """Whether to use dask where possible to perform operations lazily."""
 
-    dask_chunksize_mb: float = 500
-    """Size of Dask array chunks in MiB."""
-
     eps: float = 1e-8
     """Small epsilon for numerical stability."""
 

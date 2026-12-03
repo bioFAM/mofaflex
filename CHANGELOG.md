@@ -38,10 +38,12 @@ and this project adheres to [Semantic Versioning][].
 
 - `MOFAFLEX.load` without an explicit `map_location` now uses the device the model was trained on (stored in the
   file), so methods that need it (e.g. `pl.factor_significance`/PCGSE, GP priors) work on reloaded models.
+- Dask-based lazy calculations during preprocessing now also work with sparse inputs.
 
 ### Removed
 
 - The MOFA compatibility mode for saving a trained model.
+- The `dask_chunksize_mb` setting. Use the standard Dask `array.chunk-size` option instead.
 
 ## [0.1.2]
 
