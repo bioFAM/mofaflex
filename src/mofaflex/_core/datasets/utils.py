@@ -44,9 +44,15 @@ def from_dask(data):
 
 
 def anndata_to_dask(adata: AnnData):
-    dask_adata = AnnData(
-        X=array_to_dask(adata.X), var=adata.var, obs=adata.obs
-    )  # AnnData does not support Dask DataFrames for var and obs
+    if adata.is_view:
+        full_dask_adata = AnnData(
+            X=array_to_dask(adata._adata_ref.X), obs=adata._adata_ref.obs, var=adata._adata_ref.var
+        )  # AnnData does not support Dask DataFrames for var and obs
+        dask_adata = full_dask_adata[adata._oidx, adata._vidx]
+    else:
+        dask_adata = AnnData(
+            X=array_to_dask(adata.X), var=adata.var, obs=adata.obs
+        )  # AnnData does not support Dask DataFrames for var and obs
     return dask_adata
 
 
