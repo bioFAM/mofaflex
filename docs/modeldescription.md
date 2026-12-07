@@ -34,22 +34,22 @@ MOFA-FLEX offers several prior options for both weights and factors, where each 
   In practice, $\tau$ is often drawn from a half-Cauchy distribution: $\tau \sim \HalfCauchy{0}{1}$.
   Intuitively, the global shrinkage parameter $\tau$ pushes the entire distribution towards 0, while large values of individual local shrinkage parameters $\lambda_i$ can allow the corresponding samples to escape shrinkage{cite:p}`10.1093/acprof:oso/9780199694587.003.0017`.
 
-  MOFA-FLEX implements the group Horseshoe{cite:p}`1709.04333v3` to allow shrinkage for entire views or groups of observations.
-  Additionally, MOFA-FLEX's Horseshoe prior incorporates regularization{cite:p}`10.1214/17-EJS1337SI` to prevent individual weights from getting too large.
-  In particular, our formulation of the regularized group Horseshoe is defined as
-  \begin{align*}
-  \tau_i &\sim \HalfCauchy{0}{1}\\
-  \zeta_{i,k} &\sim \HalfCauchy{0}{1}\\
-  \lambda_{i,k,j} &\sim \HalfCauchy{0}{1}\\
-  c_{i,k,j} &\sim \InvGamma{0.5}{0.5}\\
-  \beta_{i,k,j} &= \tau_i^2 \zeta_{i,k}^2 \lambda_{i,k,j}^2\\
-  \sigma_{i,k,j}^2 &= \frac{c_{i,k,j} \beta_{i,k,j}}{c_{i,k,j} + \beta_{i,k,j}}\\
-  a_{i,k,j} &\sim \Normal{0}{\sigma_{i,k,j}^2}
-  \end{align*}
-  where $i$ indexes the views or groups for weights and factors, respectively, $k$ indexes the factors, $j$ indexes the features or observations for weights and factors, respectively, and $a_{i,k,j}$ is $W^{(i)}_{k,j}$ or $Z^{(i)}_{j,k}$ for weights and factors, respectively.
-  The intuition here is that if $\beta_{i,k,j} \ll c_{i,k,j}$, then $\sigma_{i,k,j}^2 \approx \beta_{i,k,j}$ and the prior approximates the original Horseshoe.
-  However, if $\beta_{i,k,j} \gg c_{i,k,j}$, then $\sigma_{i,k,j}^2 \approx c_{i,k,j}$, thus regularizing very large coefficients as a Gaussian with variance $c_{i,k,j}$.
-  This is the same prior as used by MuVI{cite:p}`pmlr-v206-qoku23a`.
+    MOFA-FLEX implements the group Horseshoe{cite:p}`1709.04333v3` to allow shrinkage for entire views or groups of observations.
+    Additionally, MOFA-FLEX's Horseshoe prior incorporates regularization{cite:p}`10.1214/17-EJS1337SI` to prevent individual weights from getting too large.
+    In particular, our formulation of the regularized group Horseshoe is defined as
+    \begin{align*}
+    \tau_i &\sim \HalfCauchy{0}{1}\\
+    \zeta_{i,k} &\sim \HalfCauchy{0}{1}\\
+    \lambda_{i,k,j} &\sim \HalfCauchy{0}{1}\\
+    c_{i,k,j} &\sim \InvGamma{0.5}{0.5}\\
+    \beta_{i,k,j} &= \tau_i^2 \zeta_{i,k}^2 \lambda_{i,k,j}^2\\
+    \sigma_{i,k,j}^2 &= \frac{c_{i,k,j} \beta_{i,k,j}}{c_{i,k,j} + \beta_{i,k,j}}\\
+    a_{i,k,j} &\sim \Normal{0}{\sigma_{i,k,j}^2}
+    \end{align*}
+    where $i$ indexes the views or groups for weights and factors, respectively, $k$ indexes the factors, $j$ indexes the features or observations for weights and factors, respectively, and $a_{i,k,j}$ is $W^{(i)}_{k,j}$ or $Z^{(i)}_{j,k}$ for weights and factors, respectively.
+    The intuition here is that if $\beta_{i,k,j} \ll c_{i,k,j}$, then $\sigma_{i,k,j}^2 \approx \beta_{i,k,j}$ and the prior approximates the original Horseshoe.
+    However, if $\beta_{i,k,j} \gg c_{i,k,j}$, then $\sigma_{i,k,j}^2 \approx c_{i,k,j}$, thus regularizing very large coefficients as a Gaussian with variance $c_{i,k,j}$.
+    This is the same prior as used by MuVI{cite:p}`pmlr-v206-qoku23a`.
 
 - Spike and slab: A discrete sparsity-inducing prior with automatic relevance determination (ARD) for the non-zero slab component.
   This is a mixture of a Dirac delta distribution at 0 and a Normal distribution at 0 with positive variance:
@@ -65,7 +65,7 @@ MOFA-FLEX offers several prior options for both weights and factors, where each 
   The spike component $p$ induces sparsity for each individual value $a_{i,k,j}$, while the ARD component $\psi_{i,k}$ induces factor-wise sparsity.
   This is the same prior as used by MOFA{cite:p}`pmid29925568,pmid32393329`.
 
-  In our experience, the ReinMax distribution typically requires higher learning rates or longer training durations than other, continuous, distributions.
+    In our experience, the ReinMax distribution typically requires higher learning rates or longer training durations than other, continuous, distributions.
 
 - Gaussian process: A smoothness-inducing prior requiring additional covariates such as time or spatial coordinates for each observation.
   MOFA-FLEX considers two smoothness levels: Between observations and between groups.
@@ -77,24 +77,24 @@ MOFA-FLEX offers several prior options for both weights and factors, where each 
   where $\vec{x}_r^{(k)}$ and $\sigma_k^2$ are free parameters learned during optimization.
   By normalizing $\widetilde{\mat{K}}^{(k)}$ we obtain the group correlation matrix $\mat{K}^{(k)}$.
 
-  Given a kernel function $\widetilde{\kappa}(\vec{c}_n^g, \vec{c}_{n'}^{g'})$, we can define the complete GP kernel for factor $k$ as
-  \begin{equation*}
-  \kappa_k(\vec{c}_n^g, \vec{c}_{n'}^{g'}) = (1 - \zeta_k) \widetilde{\kappa}(\vec{c}_n^g, \vec{c}_{n'}^{g'}) K^{(k)}_{g, g'}
+    Given a kernel function $\widetilde{\kappa}(\vec{c}_n^g, \vec{c}_{n'}^{g'})$, we can define the complete GP kernel for factor $k$ as
+    \begin{equation*}
+    \kappa_k(\vec{c}_n^g, \vec{c}_{n'}^{g'}) = (1 - \zeta_k) \widetilde{\kappa}(\vec{c}_n^g, \vec{c}_{n'}^{g'}) K^{(k)}_{g, g'}
   \end{equation*}
   The factor values are then given by
   \begin{align*}
   \eta_{g, n, k} &\sim \Normal{0}{\zeta_k}\\
-  f_k &\sim \GP(0, \kappa_k)\\
-  Z^{(g)}_{n, k} &= f_k(\vec{c}*n^g) + \eta*{g,n,k}
+    f_k &\sim \GP(0, \kappa_k)\\
+    Z^{(g)}_{n, k} &= f_k(\vec{c}*n^g) + \eta*{g,n,k}
   \end{align*}
   $\zeta_k \in (0, 1)$ is a free parameter learned during optimization and determines the degree of smoothness: For $\zeta_k \to 0$, all variance of $\vec{Z}^{(g)}_{:, k}$ is explained by the Gaussian process, while for $\zeta_k \to 0$, all variance is explained by random noise.
 
-  MOFA-FLEX offers a choice between two kernel functions $\widetilde{\kappa}$: The squared exponential or RBF kernel $\widetilde{\kappa}_k(\vec{c}*n^g, \vec{c}*{n'}^{g'}) = \exp(-\frac{1}{2}d_k)$ and the Matérn kernel $\widetilde{\kappa_k}(\vec{c}*n^g, \vec{c}*{n'}^{g'}) = \frac{2^{1-\nu}}{\Gamma(\nu)} \left( \sqrt{2 \nu}d_k \right)^{\nu} K_{\nu} \left( \sqrt{2 \nu}d_k \right)$ where $K_\nu$ is the modified Bessel function and $\nu \in \{0.5, 1.5, 2.5\}$ is a user-defined hyperparameter. $d = \frac{\norm{\vec{c}_n^g - \vec{c}_{n'}^{g'}}_2^2}{l_k^2}$ is the scaled distance, with $l_k$ a free parameter estimated during optimization.
-  MOFA-FLEX with the RBF kernel corresponds to the formulation of MEFISTO{cite:p}`pmid35027765` and with the Matérn kernel to nonnegative spatial factorization{cite:p}`pmid36587187`.
+    MOFA-FLEX offers a choice between two kernel functions $\widetilde{\kappa}$: The squared exponential or RBF kernel $\widetilde{\kappa}_k(\vec{c}*n^g, \vec{c}*{n'}^{g'}) = \exp(-\frac{1}{2}d_k)$ and the Matérn kernel $\widetilde{\kappa_k}(\vec{c}*n^g, \vec{c}*{n'}^{g'}) = \frac{2^{1-\nu}}{\Gamma(\nu)} \left( \sqrt{2 \nu}d_k \right)^{\nu} K_{\nu} \left( \sqrt{2 \nu}d_k \right)$ where $K_\nu$ is the modified Bessel function and $\nu \in \{0.5, 1.5, 2.5\}$ is a user-defined hyperparameter. $d = \frac{\norm{\vec{c}_n^g - \vec{c}_{n'}^{g'}}_2^2}{l_k^2}$ is the scaled distance, with $l_k$ a free parameter estimated during optimization.
+    MOFA-FLEX with the RBF kernel corresponds to the formulation of MEFISTO{cite:p}`pmid35027765` and with the Matérn kernel to nonnegative spatial factorization{cite:p}`pmid36587187`.
 
-  For 1-dimensional covariates, which often represent time, MOFA-FLEX supports dynamic time warping to align multiple potentially mismatched timeseries.
-  The algorithm and implementation closely follow MEFISTO{cite:p}`pmid35027765`.
-  However, MOFA-FLEX's time warping algorithm works for any GP kernel.
+    For 1-dimensional covariates, which often represent time, MOFA-FLEX supports dynamic time warping to align multiple potentially mismatched timeseries.
+    The algorithm and implementation closely follow MEFISTO{cite:p}`pmid35027765`.
+    However, MOFA-FLEX's time warping algorithm works for any GP kernel.
 
 - Guided sparse factor analysis (GSFA, for factors only): A prior custom-made for CRISPR perturbation screens.
   See {cite:t}`pmid37770710` for details.
