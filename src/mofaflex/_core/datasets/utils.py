@@ -28,11 +28,18 @@ def array_to_dask(arr: PossiblySparseMatrix | pd.DataFrame):
     if isinstance(arr, pd.DataFrame):
         return dd.from_pandas(arr, sort=False)
 
-    darr = da.from_array(arr, chunks="auto")
+    # dask >= 2024.12 unconditionally copies the input array in da.from_array, see https://github.com/dask/dask/pull/11524
+    # this avoids the copy
+    def arr_chunk(block_info=None):
+        idx = block_info[None]["array-location"]
+        chunk = arr[slice(*idx[0]), slice(*idx[1])]
+        if issparse(chunk):
+            chunk = chunk.toarray()
+        return chunk
 
-    if issparse(arr):
-        darr = darr.map_blocks(lambda block: block.toarray(), dtype=arr.dtype, meta=np.empty((0, 0), dtype=arr.dtype))
-    return darr
+    return da.map_blocks(
+        arr_chunk, chunks=da.core.normalize_chunks("auto", shape=arr.shape, dtype=arr.dtype), dtype=arr.dtype
+    )
 
 
 def from_dask(data):
