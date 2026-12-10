@@ -81,7 +81,8 @@ def sparse_arr(group_names, view_names):
 
 class _TestLikelihood:
     @pytest.fixture(scope="class")
-    def y_true(self, dataset):
+    @staticmethod
+    def y_true(dataset):
         return dataset.__getitems__(sample_all_data_as_one_batch(dataset))["data"]
 
     def test_r2(self, y_true, likelihoods, nonnegative, subtests):
@@ -142,15 +143,18 @@ class _TestLikelihood:
 
 class TestNormal(_TestLikelihood):
     @pytest.fixture(scope="class", params=[True, False])
-    def scale_per_group(self, request):
+    @staticmethod
+    def scale_per_group(request):
         return request.param
 
     @pytest.fixture(scope="class")
-    def likelihoods(self, dataset, nonnegative, scale_per_group):
+    @staticmethod
+    def likelihoods(dataset, nonnegative, scale_per_group):
         return {view_name: Normal(view_name, dataset, nn, scale_per_group) for view_name, nn in nonnegative.items()}
 
     @pytest.fixture(scope="class")
-    def dataset(self, adata_dict):
+    @staticmethod
+    def dataset(adata_dict):
         return MofaFlexDataset(adata_dict("Normal"), cast_to=None)
 
     def test_center_data(self, likelihoods, y_true, nonnegative):
@@ -187,11 +191,13 @@ class TestNormal(_TestLikelihood):
 
 class TestBernoulli(_TestLikelihood):
     @pytest.fixture(scope="class")
-    def likelihoods(self, dataset, nonnegative):
+    @staticmethod
+    def likelihoods(dataset, nonnegative):
         return {view_name: Bernoulli(view_name, dataset, nn) for view_name, nn in nonnegative.items()}
 
     @pytest.fixture(scope="class")
-    def dataset(self, adata_dict, sparse_arr):
+    @staticmethod
+    def dataset(adata_dict, sparse_arr):
         return MofaFlexDataset(adata_dict("Bernoulli", sparse_arr), cast_to=None)
 
     def test_center_data(self, likelihoods, y_true, nonnegative):
@@ -207,7 +213,8 @@ class TestBernoulli(_TestLikelihood):
 
 class TestNegativeBinomial(_TestLikelihood):
     @pytest.fixture(scope="class")
-    def likelihoods(self, dataset, nonnegative):
+    @staticmethod
+    def likelihoods(dataset, nonnegative):
         ret = {}
         for view_name, nn in nonnegative.items():
             likelihood = NegativeBinomial(view_name, dataset, nn)
@@ -218,7 +225,8 @@ class TestNegativeBinomial(_TestLikelihood):
         return ret
 
     @pytest.fixture(scope="class")
-    def dataset(self, adata_dict, sparse_arr):
+    @staticmethod
+    def dataset(adata_dict, sparse_arr):
         return MofaFlexDataset(adata_dict("NegativeBinomial", sparse_arr), cast_to=None)
 
     def test_center_data(self, likelihoods, y_true, nonnegative):

@@ -19,7 +19,8 @@ def subset_var(request):
 
 class MuDataDatasetTest:
     @pytest.fixture(scope="class", params=(None, "layer1", {0: "layer1", 1: None, 2: "layer1"}))
-    def layer(self, request, mdata_axis):
+    @staticmethod
+    def layer(request, mdata_axis):
         if not isinstance(request.param, dict):
             return request.param
         else:
@@ -27,7 +28,8 @@ class MuDataDatasetTest:
             return {f"{mod_key}_{k}": layer for k, layer in request.param.items()}
 
     @pytest.fixture(scope="class")
-    def mdata(self, rng, mdata_axis):
+    @staticmethod
+    def mdata(rng, mdata_axis):
         nobs = 500
         nvar_per_mod = 20
         ngroups = 4
@@ -120,7 +122,8 @@ class MuDataDatasetTest:
         return mdata
 
     @pytest.fixture(scope="function")
-    def dataset(self, mdata, layer, subset_var):
+    @staticmethod
+    def dataset(mdata, layer, subset_var):
         return MofaFlexDataset(mdata, group_by="batch", layer=layer, subset_var=subset_var, cast_to=np.float32)
 
     def test_properties(self, mdata, dataset, subset_var):
@@ -415,7 +418,8 @@ class MuDataDatasetTest:
 
 class TestMuDataAxis0Dataset(MuDataDatasetTest):
     @pytest.fixture(scope="class")
-    def mdata_axis(self, request):
+    @staticmethod
+    def mdata_axis(request):
         return 0
 
     @staticmethod
@@ -531,7 +535,8 @@ class TestMuDataAxis0Dataset(MuDataDatasetTest):
 
 class TestMuDataAxis1Dataset(MuDataDatasetTest):
     @pytest.fixture(scope="class")
-    def mdata_axis(self, request):
+    @staticmethod
+    def mdata_axis(request):
         return 1
 
     @staticmethod
