@@ -41,10 +41,13 @@ def _fixup_mudata(mudata: MuData, orig: MuData, with_extra: bool = True, extra_c
 
 
 def _mudata_to_dask(mudata: MuData, with_extra: bool = True):
-    mods = {modname: anndata_to_dask(mod) for modname, mod in mudata.mod.items()}
+    mods = {modname: anndata_to_dask(mod, convert_metadata=False) for modname, mod in mudata.mod.items()}
     dask_mudata = MuData(
         mods, obs=mudata.obs, var=mudata.var, obsmap=mudata.obsmap, varmap=mudata.varmap, axis=mudata.axis
     )
+    for mod in dask_mudata.mod.values():
+        mod.obs = array_to_dask(mod.obs)
+        mod.var = array_to_dask(mod.var)
     return _fixup_mudata(dask_mudata, mudata, with_extra=with_extra, extra_callback=array_to_dask)
 
 
@@ -501,6 +504,7 @@ class MuDataDataset(MofaFlexDataset):
                 merge="unique",
                 uns_merge=None,
                 fill_value=np.nan,
+                force_lazy=True,
             )
             if (getattr(gdata, namesattr) != getattr(subdata, namesattr)).any():
                 gdata = gdata[(getattr(subdata, namesattr), slice(None))[self._subset_reorder]]

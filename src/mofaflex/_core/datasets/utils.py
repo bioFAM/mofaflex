@@ -22,11 +22,12 @@ def have_dask():
 
 
 def array_to_dask(arr: PossiblySparseMatrix | pd.DataFrame):
-    import dask.array as da
-    import dask.dataframe as dd
-
     if isinstance(arr, pd.DataFrame):
-        return dd.from_pandas(arr, sort=False)
+        from xarray import Dataset
+
+        return Dataset.from_dataframe(arr)
+
+    import dask.array as da
 
     # dask >= 2024.12 unconditionally copies the input array in da.from_array, see https://github.com/dask/dask/pull/11524
     # this avoids the copy
@@ -53,16 +54,17 @@ def from_dask(data):
     return data
 
 
-def anndata_to_dask(adata: AnnData):
+def anndata_to_dask(adata: AnnData, convert_metadata: bool = True):
     if adata.is_view:
-        full_dask_adata = AnnData(
-            X=array_to_dask(adata._adata_ref.X), obs=adata._adata_ref.obs, var=adata._adata_ref.var
-        )  # AnnData does not support Dask DataFrames for var and obs
+        full_dask_adata = anndata_to_dask(adata._adata_ref)
         dask_adata = full_dask_adata[adata._oidx, adata._vidx]
     else:
-        dask_adata = AnnData(
-            X=array_to_dask(adata.X), var=adata.var, obs=adata.obs
-        )  # AnnData does not support Dask DataFrames for var and obs
+        obs = adata.obs
+        var = adata.var
+        if convert_metadata:
+            obs = array_to_dask(obs)
+            var = array_to_dask(var)
+        dask_adata = AnnData(X=array_to_dask(adata.X), obs=obs, var=var)
     return dask_adata
 
 

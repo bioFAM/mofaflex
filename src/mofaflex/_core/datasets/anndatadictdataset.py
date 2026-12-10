@@ -523,6 +523,7 @@ class AnnDataDictDataset(MofaFlexDataset):
                 merge="unique",
                 uns_merge=None,
                 fill_value=np.nan,
+                force_lazy=True,
             )
             if (
                 data.n_vars != self._aligned_var[view_name].size
@@ -570,6 +571,7 @@ class AnnDataDictDataset(MofaFlexDataset):
                 merge="unique",
                 uns_merge=None,
                 fill_value=np.nan,
+                force_lazy=True,
             )
             if (
                 data.n_obs != self._aligned_obs[group_name].size
