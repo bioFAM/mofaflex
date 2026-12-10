@@ -1,4 +1,5 @@
 import warnings
+from collections.abc import Mapping
 from pathlib import Path
 
 import anndata as ad
@@ -7,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from scipy.sparse import csr_array
+from scipy.stats import betabinom
 
 import mofaflex as mfl
 
@@ -26,6 +28,10 @@ def random_array(rng):
                 arr = rng.binomial(1, 0.5, size=shape)
             case "NegativeBinomial":
                 arr = rng.negative_binomial(10, 0.9, size=shape)
+            case "BetaBinomial":
+                total = rng.poisson(20, size=shape)
+                sample = betabinom.rvs(n=total, a=5, b=10, random_state=rng)
+                return {"sample": sample, "total": total}
         return arr
 
     return _arr
@@ -34,11 +40,18 @@ def random_array(rng):
 @pytest.fixture(scope="session")
 def create_adata():
     def _adata(X, var_names=None, obs_names=None):
+        if isinstance(X, Mapping):
+            layers = X
+        else:
+            layers = {None: X}
+        adata = ad.AnnData(layers=layers)
         if var_names is None:
-            var_names = [f"var{i}" for i in range(X.shape[1])]
+            var_names = [f"var{i}" for i in range(adata.shape[1])]
+        adata.var_names = var_names
         if obs_names is None:
-            obs_names = [f"obs{i}" for i in range(X.shape[0])]
-        return ad.AnnData(X, var=pd.DataFrame(index=var_names), obs=pd.DataFrame(index=obs_names))
+            obs_names = [f"obs{i}" for i in range(adata.shape[0])]
+        adata.obs_names = obs_names
+        return adata
 
     return _adata
 
@@ -47,8 +60,6 @@ def create_adata():
 def random_adata(rng, random_array):
     def _adata(likelihood, nobs, nvar, var_names=None, obs_names=None):
         adata = ad.AnnData(
-            X=random_array(likelihood, (nobs, nvar)).astype(np.float32),
-            layers={"layer1": random_array(likelihood, (nobs, nvar)).astype(np.float32)},
             obs=pd.DataFrame(
                 {"covar": rng.random(size=nobs)},
                 index=obs_names if obs_names is not None else [f"cell_{i}" for i in range(nobs)],
@@ -58,6 +69,11 @@ def random_adata(rng, random_array):
                 index=var_names if var_names is not None else [f"gene_{i}" for i in range(nvar)],
             ),
         )
+        arr = random_array(likelihood, (nobs, nvar))
+        if not isinstance(arr, Mapping):
+            adata.X = arr.astype(np.float32)
+        else:
+            adata.layers = {k: v.astype(np.float32) for k, v in arr.items()}
         adata.obsm["covar_df"] = pd.DataFrame(
             rng.random(size=(nobs, 3)), columns=["a", "b", "c"], index=adata.obs_names
         )
@@ -72,8 +88,8 @@ def random_adata(rng, random_array):
         adata.varm["annot_df"] = pd.DataFrame(
             rng.choice([False, True], size=(nvar, 10)), columns=[f"annot_{i}" for i in range(10)], index=adata.var_names
         )
-        adata.varm["annot_array"] = rng.random(size=(nvar, 3))
-        adata.varm["annot_sparse"] = csr_array(rng.poisson(size=(nvar, 3)))
+        adata.varm["annot_array"] = rng.random(size=(nvar, 10))
+        adata.varm["annot_sparse"] = csr_array(rng.poisson(size=(nvar, 10)))
         adata.varm["covar_df"] = pd.DataFrame(
             rng.random(size=(nvar, 3)), columns=["a", "b", "c"], index=adata.var_names
         )
