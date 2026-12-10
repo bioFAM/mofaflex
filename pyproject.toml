@@ -27,7 +27,7 @@ classifiers = [
 ]
 dynamic = [ "version" ]
 dependencies = [
-  "anndata>=0.11",
+  "anndata>=0.12",
   "array-api-compat",
   "dtw-python",
   "gpytorch",
@@ -47,9 +47,7 @@ dependencies = [
   "torch",
   "tqdm",
 ]
-optional-dependencies.lazy = [
-  "dask[array,dataframe]!=2025.5", # https://github.com/dask/dask/issues/11958
-]
+optional-dependencies.lazy = [ "anndata[dask]", "xarray>=2025.6.1" ]
 # https://docs.pypi.org/project_metadata/#project-urls
 urls.Documentation = "https://mofaflex.readthedocs.io/"
 urls.Home-page = "https://github.com/bioFAM/mofaflex"
