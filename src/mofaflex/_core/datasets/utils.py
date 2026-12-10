@@ -38,7 +38,10 @@ def array_to_dask(arr: PossiblySparseMatrix | pd.DataFrame):
         return chunk
 
     return da.map_blocks(
-        arr_chunk, chunks=da.core.normalize_chunks("auto", shape=arr.shape, dtype=arr.dtype), dtype=arr.dtype
+        arr_chunk,
+        chunks=da.core.normalize_chunks("auto", shape=arr.shape, dtype=arr.dtype),
+        dtype=arr.dtype,
+        meta=np.ndarray(shape=(0, 0), dtype=arr.dtype) if issparse(arr) else da.utils.meta_from_array(arr),
     )
 
 
@@ -80,16 +83,20 @@ def select_anndata_layer(adata: AnnData, layer: str | None = None):
     if layer is None:
         return adata
     else:
-        return AnnData(
-            X=adata.layers[layer],
-            obs=adata.obs,
-            var=adata.var,
-            obsm=adata.obsm,
-            varm=adata.varm,
-            obsp=adata.obsp,
-            varp=adata.varp,
-            uns=adata.uns,
-        )
+        if adata.is_view:
+            selected = select_anndata_layer(adata._adata_ref, layer=layer)
+            return selected[adata._oidx, adata._vidx]
+        else:
+            return AnnData(
+                X=adata.layers[layer],
+                obs=adata.obs,
+                var=adata.var,
+                obsm=adata.obsm,
+                varm=adata.varm,
+                obsp=adata.obsp,
+                varp=adata.varp,
+                uns=adata.uns,
+            )
 
 
 def dataframe_to_numpy_dtypes(df: pd.DataFrame | Mapping[str, pd.Series]):
