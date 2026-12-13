@@ -44,16 +44,20 @@ class BetaBinomial(Likelihood):
             for i, cdata in enumerate(data):
                 if isinstance(cdata, np.matrix):
                     data[i] = cdata.A.squeeze()
-            fraction = coo_array((data[0] / data[1], coords), shape=total.shape)
+            fraction = coo_array((data[0] / data[1], coords), shape=total.shape).tocsr()
 
-            rows = np.arange(total.shape[0])
-            indices = np.searchsorted(coords[0], rows, side="right")
-            nonzero_per_column = np.zeros(total.shape[1], dtype=get_index_dtype(maxval=total.shape[0]))
-            start = 0
-            for end in indices:
-                nonzero_per_column[coords[1][start:end]] += 1
-                start = end
-            mean = fraction.sum(axis=0) / nonzero_per_column  # ignore structural zeros: These are NaN
+            sums = np.zeros(fraction.shape[1], dtype=fraction.dtype)
+            nonzero_per_column = np.zeros(fraction.shape[1], dtype=get_index_dtype(maxval=fraction.shape[0]))
+
+            for row in range(fraction.shape[0]):
+                cols = fraction.indices[fraction.indptr[row] : fraction.indptr[row + 1]]
+                row = fraction.data[fraction.indptr[row] : fraction.indptr[row + 1]]
+
+                mask = ~np.isnan(row)
+                sums[cols[mask]] += row[mask]
+                nonzero_per_column[cols[mask]] += 1
+
+            mean = sums / nonzero_per_column  # ignore structural zeros: These are NaN
 
         shift = logit(mean)
         shift[~np.isfinite(shift)] = 0
