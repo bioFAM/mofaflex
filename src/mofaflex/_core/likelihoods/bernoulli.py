@@ -1,7 +1,10 @@
 import logging
+from collections.abc import Mapping
 
 import numpy as np
 from anndata import AnnData
+from array_api_compat import array_namespace
+from scipy.sparse import issparse
 from scipy.special import expit, logit
 
 from ..datasets import MofaFlexDataset
@@ -22,7 +25,7 @@ class Bernoulli(Likelihood):
 
     @staticmethod
     def _calc_shift(adata: AnnData):
-        shift = logit(nanmean(adata.X, axis=0))
+        shift = logit(nanmean(adata.layers[None], axis=0))
         shift[~np.isfinite(shift)] = 0
         return shift
 
@@ -37,7 +40,7 @@ class Bernoulli(Likelihood):
 
         if nonnegative:
             _logger.warning(
-                "The Bernoulli likelihood does not support nonnegative views. Your results may be suboptimal."
+                f"The {self.__class__.__name__} likelihood does not support nonnegative views. Your results may be suboptimal."
             )
 
     def _get_pyro_likelihood(self, data: MofaFlexDataset, sample_dim: int, feature_dim: int) -> PyroLikelihood:
@@ -54,21 +57,27 @@ class Bernoulli(Likelihood):
         self._shift = self._impute_feature_summary_statistics(self._shift)
 
     @classmethod
-    def _validate(cls, data: Matrix[np.number], xp) -> bool:
-        return xp.all(xp.isclose(data, 0) | xp.isclose(data, 1))  # TODO: set correct atol value
-
-    @classmethod
-    def _format_validate_exception(cls, view_name: str) -> str:
-        return f"Bernoulli likelihood in view {view_name} must be used with binary data."
+    def _validate(cls, adata: AnnData, view_name: str) -> str | None:
+        if adata.layers.keys() != {None}:
+            return f"The {cls.__name__} likelihood requires one layer, got {len(adata.layers)} for view {view_name}."
+        data = adata.layers[None]
+        if issparse(data):
+            data = data.data
+        xp = array_namespace(data)
+        data = data[~xp.isnan(data)]
+        if not xp.all(xp.isclose(data, 0) | xp.isclose(data, 1)):  # TODO: set correct atol value
+            return f"The {cls.__name__} likelihood in view {view_name} must be used with binary data."
+        return None
 
     def _r2_impl(
         self,
-        y_true: Matrix[np.number],
+        y_true: Mapping[str | None, Matrix[np.number]],
         y_pred: Matrix[np.floating],
         group_name: str,
         sample_idx: Vector[int] | slice = slice(None),
         feature_idx: Vector[int] | slice = slice(None),
     ) -> R2:
+        y_true = y_true[None]
         ss_res = np.nansum(self._dV_square(y_true, y_pred, -1, 1))
         ss_tot = np.nansum(self._dV_square(y_true, expit(self._shift[group_name][feature_idx]), -1, 1))
         return R2(ss_res, ss_tot)
@@ -83,12 +92,13 @@ class Bernoulli(Likelihood):
 
     def _deviance_explained_impl(
         self,
-        y_true: Matrix[np.number],
+        y_true: Mapping[str | None, Matrix[np.number]],
         y_pred: Matrix[np.floating],
         group_name: str,
         sample_idx: Vector[int] | slice = slice(None),
         feature_idx: Vector[int] | slice = slice(None),
     ) -> R2:
+        y_true = y_true[None]
         # the shift is part of the linear predictor, see transform_prediction
         shift = self._shift[group_name][feature_idx]
         loglik_null = np.nansum(self._logpmf(y_true, shift))
@@ -108,9 +118,9 @@ class Bernoulli(Likelihood):
 
     def transform_data(
         self,
-        data: Matrix[np.number],
+        data: Mapping[str | None, Matrix[np.number]],
         group_name: str,
         sample_idx: Vector[int] | slice = slice(None),
         feature_idx: Vector[int] | slice = slice(None),
     ) -> Matrix[np.floating]:
-        return logit(np.clip(data, settings.eps, 1 - settings.eps)) - self._shift[group_name][feature_idx]
+        return logit(np.clip(data[None], settings.eps, 1 - settings.eps)) - self._shift[group_name][feature_idx]

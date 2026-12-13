@@ -21,7 +21,10 @@ def have_dask():
     return find_spec("dask") is not None
 
 
-def array_to_dask(arr: PossiblySparseMatrix | pd.DataFrame):
+def array_to_dask(arr: PossiblySparseMatrix | pd.DataFrame | None):
+    if arr is None:
+        return arr
+
     if isinstance(arr, pd.DataFrame):
         from xarray import Dataset
 
@@ -64,7 +67,12 @@ def anndata_to_dask(adata: AnnData, convert_metadata: bool = True):
         if convert_metadata:
             obs = array_to_dask(obs)
             var = array_to_dask(var)
-        dask_adata = AnnData(X=array_to_dask(adata.X), obs=obs, var=var)
+        dask_adata = AnnData(
+            X=array_to_dask(adata.X) if None not in adata.layers else None,
+            layers={k: array_to_dask(v) for k, v in adata.layers.items()},
+            obs=obs,
+            var=var,
+        )
     return dask_adata
 
 
@@ -81,24 +89,27 @@ def warn_dask(logger: logging.Logger | None = None):
     _warned_dask = True
 
 
-def select_anndata_layer(adata: AnnData, layer: str | None = None):
-    if layer is None:
-        return adata
-    else:
-        if adata.is_view:
-            selected = select_anndata_layer(adata._adata_ref, layer=layer)
-            return selected[adata._oidx, adata._vidx]
-        else:
-            return AnnData(
-                X=adata.layers[layer],
-                obs=adata.obs,
-                var=adata.var,
-                obsm=adata.obsm,
-                varm=adata.varm,
-                obsp=adata.obsp,
-                varp=adata.varp,
-                uns=adata.uns,
-            )
+def select_anndata_layer(adata: AnnData, layer: Mapping[str | None, str | None]):
+    if adata.is_view:
+        selected = select_anndata_layer(adata._adata_ref, layer)
+        return selected[adata._oidx, adata._vidx]
+
+    layers = {
+        k: X
+        for k, v in layer.items()
+        if v is None and (X := adata.X) is not None or (X := adata.layers.get(v)) is not None
+    }
+    return AnnData(
+        layers=layers,
+        obs=adata.obs,
+        var=adata.var,
+        obsm=adata.obsm,
+        varm=adata.varm,
+        # no unnecessary metadata: saves memory and time during concat in MofaFlexDataset.apply
+        # obsp=adata.obsp,
+        # varp=adata.varp,
+        # uns=adata.uns,
+    )
 
 
 def dataframe_to_numpy_dtypes(df: pd.DataFrame | Mapping[str, pd.Series]):
