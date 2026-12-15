@@ -65,8 +65,10 @@ def anndata_to_dask(adata: AnnData, convert_metadata: bool = True):
         obs = adata.obs
         var = adata.var
         if convert_metadata:
-            obs = array_to_dask(obs)
-            var = array_to_dask(var)
+            if obs.shape[1] > 0:
+                obs = array_to_dask(obs)
+            if var.shape[1] > 0:
+                var = array_to_dask(var)
         dask_adata = AnnData(
             X=array_to_dask(adata.X) if None not in adata.layers else None,
             layers={k: array_to_dask(v) for k, v in adata.layers.items()},

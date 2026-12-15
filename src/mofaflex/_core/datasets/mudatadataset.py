@@ -46,8 +46,10 @@ def _mudata_to_dask(mudata: MuData, with_extra: bool = True):
         mods, obs=mudata.obs, var=mudata.var, obsmap=mudata.obsmap, varmap=mudata.varmap, axis=mudata.axis
     )
     for mod in dask_mudata.mod.values():
-        mod.obs = array_to_dask(mod.obs)
-        mod.var = array_to_dask(mod.var)
+        if mod.obs.shape[1] > 0:
+            mod.obs = array_to_dask(mod.obs)
+        if mod.var.shape[1] > 0:
+            mod.var = array_to_dask(mod.var)
     return _fixup_mudata(dask_mudata, mudata, with_extra=with_extra, extra_callback=array_to_dask)
 
 
