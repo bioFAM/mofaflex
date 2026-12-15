@@ -8,7 +8,6 @@ from typing import Any, Literal, get_args
 import numpy as np
 import pandas as pd
 import pyro
-import torch
 from anndata import AnnData
 from pyro.nn import PyroModule, pyro_method
 from scipy.sparse import dok_array, issparse
@@ -141,12 +140,7 @@ class MofaFlexModel(SaveStateMixin, PyroModule):
         feature_plates = {}
         for view_name in self._view_names:
             feature_plates[view_name] = pyro.plate(
-                f"plate_features_{view_name}",
-                self._n_features[view_name],
-                subsample=torch.arange(  # workaround for https://github.com/pyro-ppl/pyro/pull/3405
-                    self._n_features[view_name]
-                ),
-                dim=self._feature_plate_dim,
+                f"plate_features_{view_name}", self._n_features[view_name], dim=self._feature_plate_dim
             )
 
         return sample_plates, feature_plates

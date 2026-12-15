@@ -39,7 +39,7 @@ dependencies = [
   "pandas>=2.2",
   "platformdirs",
   "plotnine",
-  "pyro-ppl",
+  "pyro-ppl>=1.9.2",
   "scikit-learn",
   "scipy>=1.8",
   "session-info2",    # for debug logging (referenced from the issue template)
