@@ -21,19 +21,12 @@ def save_model(model_state, path: str | Path):
     """
     from .. import __version__
 
-    dset_kwargs = {"compression": "gzip", "compression_opts": 9}
-
     path = Path(path)
     if path.exists():
         logger.warning(f"{path} already exists, overwriting")
     with h5py.File(path, "w") as f:
         with ad.settings.override(allow_write_nullable_strings=True):
-            ad.io.write_elem(
-                f,
-                "mofaflex",
-                model_state,
-                dataset_kwargs={} if Version(ad.__version__) < Version("0.11.2") else dset_kwargs,
-            )  # https://github.com/h5py/h5py/issues/2525
+            ad.io.write_elem(f, "mofaflex", model_state, dataset_kwargs={"compression": "gzip", "compression_opts": 9})
 
         f["mofaflex"].attrs["version"] = __version__
 

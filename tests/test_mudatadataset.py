@@ -1,13 +1,11 @@
 from collections.abc import Mapping
 
-import anndata as ad
 import mudata as md
 import numpy as np
 import pandas as pd
 import pytest
 from anndata import AnnData
 from mudata import MuData
-from packaging.version import Version
 from scipy import sparse
 
 from mofaflex import settings
@@ -525,9 +523,6 @@ class TestMuDataAxis0Dataset(MuDataDatasetTest):
         with settings.override(use_dask=usedask):
             dataset.apply(applyfun, by_group=False)
 
-    @pytest.mark.xfail(
-        Version(ad.__version__) < Version("0.11.4"), reason="anndata bug: https://github.com/scverse/anndata/pull/1911"
-    )
     @pytest.mark.parametrize("usedask", [False, True])
     def test_apply_by_group(self, mdata, dataset, usedask):
         varnames = np.concat(tuple(dataset.feature_names.values()))
@@ -671,9 +666,6 @@ class TestMuDataAxis1Dataset(MuDataDatasetTest):
                 view_kwargs={"ref_feature_names": dataset.feature_names},
             )
 
-    @pytest.mark.xfail(
-        Version(ad.__version__) < Version("0.11.4"), reason="anndata bug: https://github.com/scverse/anndata/pull/1911"
-    )
     @pytest.mark.parametrize("usedask", [False, True])
     def test_apply_by_view(self, mdata, dataset, usedask):
         obsnames = np.concat(tuple(dataset.sample_names.values()))
