@@ -121,7 +121,7 @@ def factors_scatter(
         toconcat.append(pd.concat(_covariate_df(data, shape), axis=0))
     if len(toconcat) > 0:
         df_factors = pd.concat((df_factors, *toconcat), axis=1)
-    df_factors.reset_index(names=["group", "sample"], inplace=True)
+    df_factors = df_factors.reset_index(names=["group", "sample"])
 
     aes_kwargs = {}
     if color is not None:
@@ -374,8 +374,7 @@ def factor_correlation(model: types.terms.MofaFlex | MOFAFLEX, figsize: tuple[fl
     all_corr_dfs = []
 
     for group_name, corr_df in tl.factor_correlation(model).items():
-        corr_df.reset_index(names="factor1", inplace=True)
-        corr_df = corr_df.melt("factor1", var_name="factor2", value_name="correlation")
+        corr_df = corr_df.reset_index(names="factor1").melt("factor1", var_name="factor2", value_name="correlation")
         corr_df["group"] = group_name
         all_corr_dfs.append(corr_df)
 
@@ -667,8 +666,7 @@ def all_weights(
     dfs = []
     for k, df in weights.items():
         if views is None or k in views:
-            df.reset_index(names="feature", inplace=True)
-            df = df.melt("feature", var_name="factor", value_name="weight")
+            df = df.reset_index(names="feature").melt("feature", var_name="factor", value_name="weight")
             df["view"] = k
             dfs.append(df)
 
@@ -1224,7 +1222,7 @@ def weights(
         n_positive = (cdf["weight"] > 0).sum()
         n_negative = n_features - n_positive
 
-        cdf.sort_values("rank", inplace=True)
+        cdf = cdf.sort_values("rank")
         cdf["y_text_pos"] = np.concatenate(
             [
                 np.linspace(y_max[view], 0.1 * y_max[view], num=n_positive),

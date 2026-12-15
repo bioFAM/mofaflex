@@ -236,7 +236,7 @@ def test_similarity_to_observations(rng, featurelist1, featuresets1):
     assert np.all(np.isnan(sim.loc[:, "fset_0"]))
     assert np.all(np.isnan(sim.loc["fset_0", :]))
 
-    sim.drop(index="fset_0", columns="fset_0", inplace=True)
+    sim = sim.drop(index="fset_0", columns="fset_0")
     assert np.all(sim >= -1)
     assert np.all(sim <= 1)
 

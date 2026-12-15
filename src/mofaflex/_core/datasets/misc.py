@@ -88,7 +88,7 @@ def merge_covariates(covariates: Mapping[str, Mapping[str, pd.DataFrame]]):
             cov = group_covariates.groupby("___sample", observed=True, sort=False).first()
         else:
             cov = group_covariates.groupby("___sample", observed=True, sort=False).mean()
-        cov.rename_axis(index=None, inplace=True)
+        cov = cov.rename_axis(index=None)
         merged_covariates[group_name] = dataframe_to_numpy_dtypes(cov)
     return merged_covariates
 
