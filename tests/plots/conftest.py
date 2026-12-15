@@ -2,6 +2,7 @@ import inspect
 from functools import partial, wraps
 
 import matplotlib.pyplot as plt
+import pandas
 import plotnine
 import pytest
 from matplotlib.testing.decorators import image_comparison as mpl_image_comparison
@@ -46,6 +47,10 @@ def plotnine_test(i: int, baseline_image: str):
             raises=ImageComparisonFailure,
             strict=False,
         )(decorated)
+
+        # can't put this in pyproject.toml: Pandas 2 has no Pandas4Warning => ImportError (Pandas 2 used on Python 3.11)
+        if hasattr(pandas.errors, "Pandas4Warning"):
+            decorated = pytest.mark.filterwarnings("ignore::pandas.errors.Pandas4Warning:plotnine")(decorated)
 
         decorated.pytestmark += func.pytestmark
 

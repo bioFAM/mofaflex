@@ -1,4 +1,5 @@
 from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
 from functools import reduce
 
 import numpy as np
@@ -69,12 +70,15 @@ def merge_covariates(covariates: Mapping[str, Mapping[str, pd.DataFrame]]):
     for group_covars in covariates.values():
         for view_covars in group_covars.values():
             dtypes = view_covars.dtypes
-            if dtypes.iloc[0] == "category":
-                for col in view_covars.columns:
-                    view_covars[col] = view_covars[col].cat.set_categories(categories)
-            elif pd.api.types.is_string_dtype(dtypes.iloc[0]):
-                for col in view_covars.columns:
-                    view_covars[col] = pd.Categorical(view_covars[col], categories=categories)
+            with (
+                pd.option_context("mode.copy_on_write", True) if pd.__version__ < "3" else nullcontext()
+            ):  # Pandas 2: avoid modifying the original data frame and avoid SettingWithCopyWarning
+                if dtypes.iloc[0] == "category":
+                    for col in view_covars.columns:
+                        view_covars[col] = view_covars[col].cat.set_categories(categories)
+                elif pd.api.types.is_string_dtype(dtypes.iloc[0]):
+                    for col in view_covars.columns:
+                        view_covars[col] = pd.Categorical(view_covars[col], categories=categories)
 
     # ensure the covariate value is consistent across views (nanmean or first)
     merged_covariates = {}

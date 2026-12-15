@@ -150,6 +150,33 @@ lint.pydocstyle.convention = "google"
 addopts = [
   "--import-mode=importlib", # allow using test files with same name
 ]
+filterwarnings = [
+  "error",
+  # mudata 0.3
+  "ignore:From 0.4 .update\\(\\) will not pull:FutureWarning",
+  # pandas 2, we're casting manually after fillna
+  "ignore:Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated:FutureWarning",
+  # we don't care about zarr
+  "ignore:anndata will no longer support zarr v2:DeprecationWarning",
+  # we don't specify a min sklearn version
+  "ignore:Since version 1.10, it is not needed to import enable_iterative_imputer:UserWarning:sklearn",
+  # triggered in gpytorch
+  "ignore:`torch.jit.script` is not supported:DeprecationWarning:torch",
+  "ignore:`torch.jit.script` is not supported:FutureWarning:torch",
+  "ignore:`torch.jit.script` is deprecated:FutureWarning:torch",
+  # triggered by tests with edge cases
+  "default::scipy.sparse.SparseEfficiencyWarning",
+  "ignore:invalid value encountered in divide:RuntimeWarning",
+  "ignore:divide by zero encountered:RuntimeWarning",
+  # expected for tests on small random data
+  "ignore:\\[IterativeImputer\\] Early stopping criterion not reached:sklearn.exceptions.ConvergenceWarning:sklearn",
+  # plotnine plots don't care about matplotlib styles
+  "ignore:The default for the style parameter of image_comparsion:UserWarning",
+  # triggered in sklearn: uses numpy function on Dask arrays. sklearn's array API support is experimental and doesn't appear to work for us yet
+  "ignore:The `numpy.may_share_memory` function is not implemented by Dask array:FutureWarning:dask",
+  # triggered in plotnine
+  "ignore:np.append converted Python numeric scalars to arrays before choosing the result dtype:FutureWarning:plotnine",
+]
 strict = true
 testpaths = [ "tests" ]
 

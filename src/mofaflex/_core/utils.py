@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import operator
+import warnings
 from abc import ABC
 from collections import namedtuple
 from collections.abc import Iterable, Mapping, Sequence
@@ -277,16 +278,23 @@ def sample_all_data_as_one_batch(data: MofaFlexDataset) -> dict[str, list[int]]:
     }
 
 
+@torch.sparse.check_sparse_tensor_invariants(enable=False)  # silence warning
 def _convert_to_tensor(data):
     if issparse(data):
-        if isinstance(data, csr_array | csr_matrix):
-            return torch.sparse_csr_tensor(data.indptr, data.indices, data.data, size=data.shape)
-        elif isinstance(data, csc_array | csc_matrix):
-            return torch.sparse_csc_tensor(data.indptr, data.indices, data.data, size=data.shape)
-        elif isinstance(data, coo_array | coo_matrix):
-            return torch.sparse_coo_tensor(np.stack(data.coords), data.data, size=data.shape)
-        else:
-            data = data.toarray()
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore", message="Sparse (CSR|CSC) tensor support is in beta", category=UserWarning
+            )
+            if isinstance(data, csr_array | csr_matrix):
+                data.sort_indices()
+                return torch.sparse_csr_tensor(data.indptr, data.indices, data.data, size=data.shape)
+            elif isinstance(data, csc_array | csc_matrix):
+                data.sort_indices()
+                return torch.sparse_csc_tensor(data.indptr, data.indices, data.data, size=data.shape)
+            elif isinstance(data, coo_array | coo_matrix):
+                return torch.sparse_coo_tensor(np.stack(data.coords), data.data, size=data.shape)
+            else:
+                data = data.toarray()
     elif data.__class__.__name__ == "ArrayView" and data.__class__.__module__.startswith("anndata"):
         data = np.asarray(data)
 

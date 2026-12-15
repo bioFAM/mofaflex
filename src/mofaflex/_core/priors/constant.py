@@ -1,3 +1,4 @@
+import warnings
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
@@ -46,7 +47,10 @@ class Constant(Prior):
 
             val = const_val.loc[data_names[name], :].to_numpy()
             vals[name] = val
-            tvals[name] = torch.as_tensor(val, device="cpu")  # for post-training processing in the MofaFlex term
+            with warnings.catch_warnings():
+                # this tensor is never written to
+                warnings.filterwarnings("ignore", message="The given NumPy array is not writable", category=UserWarning)
+                tvals[name] = torch.as_tensor(val, device="cpu")  # for post-training processing in the MofaFlex term
         self._const_values = tvals
         return {"const": vals}
 

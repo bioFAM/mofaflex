@@ -1,3 +1,4 @@
+import warnings
 from collections.abc import Iterable
 from typing import Literal
 
@@ -206,7 +207,7 @@ def get_inducing_points_idx(
         n_factors: Number of factors in the model.
 
     Returns:
-        tuple: Nested tuple of indices for each factor and covariate.
+        Nested tuple of indices for each factor and covariate.
     """
     n = [0] + [c.shape[0] for c in covariates]
     totaln = sum(n)
@@ -218,7 +219,9 @@ def get_inducing_points_idx(
     )
 
 
-def setup_inducing_points(covariates: Iterable[Matrix], idx, n_inducing, *, out=None) -> torch.Tensor:
+def setup_inducing_points(
+    covariates: Iterable[Matrix], idx: tuple[tuple[torch.Tensor]], n_inducing: int, *, out: torch.Tensor | None = None
+) -> torch.Tensor:
     """Initialize inducing points from covariates using provided indices.
 
     Args:
@@ -233,7 +236,10 @@ def setup_inducing_points(covariates: Iterable[Matrix], idx, n_inducing, *, out=
     if covariates is None:
         return None
 
-    covariates = tuple(torch.as_tensor(cov) for cov in covariates)
+    with warnings.catch_warnings():
+        # this tensor is never written to
+        warnings.filterwarnings("ignore", message="The given NumPy array is not writable", category=UserWarning)
+        covariates = tuple(torch.as_tensor(cov) for cov in covariates)
     group_idx = tuple(torch.as_tensor(i) for i in range(len(covariates)))
 
     if out is None:

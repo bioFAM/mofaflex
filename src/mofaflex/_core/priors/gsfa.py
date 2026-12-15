@@ -1,3 +1,4 @@
+import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from types import MappingProxyType
 from typing import Literal
@@ -96,7 +97,12 @@ class GSFA(Prior, weights=False):
 
                 # assume targets matrix has linearly independent cols, use pseudoinverse such that
                 # Z = targets @ loc = init_tensor and Z = targets @ scale = init_tensor
-                targets = torch.as_tensor(self._targets[name].to_numpy(), dtype=loc.dtype)
+                with warnings.catch_warnings():
+                    # this tensor is never written to
+                    warnings.filterwarnings(
+                        "ignore", message="The given NumPy array is not writable", category=UserWarning
+                    )
+                    targets = torch.as_tensor(self._targets[name].to_numpy(), dtype=loc.dtype)
                 ttargets = targets.T @ targets
                 loc = torch.linalg.solve(ttargets, targets.T @ loc)
                 scale = torch.nn.functional.softplus(torch.linalg.solve(ttargets, targets.T @ scale))
