@@ -98,19 +98,19 @@ class BetaBinomial(Likelihood):
             return f"The {cls.__name__} likelihood requires two layers named 'sample' and 'total', got {tuple(adata.layers.keys())} for view {view_name}."
         sample, total = adata.layers["sample"], adata.layers["total"]
 
-        valid = sample <= total
+        invalid = sample > total
         sample_nanidx = wherenan(sample)
         total_nanidx = wherenan(total)
         try:
-            valid[sample_nanidx] = valid[total_nanidx] = True
+            invalid[sample_nanidx] = invalid[total_nanidx] = False
         except NotImplementedError:  # dask only supports fancy indexing along one axis
             xp_sample = array_namespace(sample)
             xp_total = array_namespace(total)
-            valid |= xp_sample.isnan(sample) | xp_total.isnan(total)
-        if issparse(valid):
-            valid = valid.data
-        xp = array_namespace(valid)
-        if not xp.all(valid):
+            invalid &= ~xp_sample.isnan(sample) & ~xp_total.isnan(total)
+        if issparse(invalid):
+            invalid = invalid.data
+        xp = array_namespace(invalid)
+        if xp.any(invalid):
             return (
                 f"Some values in the 'sample' layer are greater than values in the 'total' layer in view {view_name}."
             )
