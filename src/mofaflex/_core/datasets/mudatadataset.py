@@ -816,11 +816,18 @@ class MuDataAxis1Dataset(MuDataDataset):
             self._feature_selection = selection
         self._calc_groups("var")
         self._nonmissing_var = {}
+        self._view_idx = {}
         for view_name, view_idx in self._groups.items():
             vnonmissing_var = {}
-            for modname in self._needs_alignment[view_name]:
-                vnonmissing_var[modname] = np.nonzero(self._data.varmap[modname][view_idx] > 0)[0]
+            v_idx = {}
+            for modname in self._data.mod.keys():
+                map = self._data.varmap[modname][view_idx]
+                cnonmissing_var = np.nonzero(map > 0)[0]
+                if modname in self._needs_alignment[view_name]:
+                    vnonmissing_var[modname] = cnonmissing_var
+                v_idx[modname] = map[cnonmissing_var] - 1
             self._nonmissing_var[view_name] = vnonmissing_var
+            self._view_idx[view_name] = v_idx
 
     @staticmethod
     def _accepts_input(data):
@@ -867,10 +874,13 @@ class MuDataAxis1Dataset(MuDataDataset):
             group = {}
             gnonmissing_obs = {}
             gnonmissing_var = {}
-            for view_name, view_idx in self._groups.items():
-                cnonmissing_var = self._nonmissing_var[view_name].get(group_name, slice(None))
+            for view_name in self._groups.keys():
+                cnonmissing_var, view_idx = (
+                    self._nonmissing_var[view_name].get(group_name, slice(None)),
+                    self._view_idx[view_name][group_name],
+                )
                 arr, gnonmissing_obs[view_name], gnonmissing_var[view_name] = self.preprocessor(
-                    self._data[:, view_idx][group_name][group_idx, :].layers,
+                    self._data[group_name][group_idx, view_idx].layers,
                     slice(None),
                     cnonmissing_var,
                     group_name,
