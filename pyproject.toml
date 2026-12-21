@@ -44,7 +44,7 @@ dependencies = [
   "scipy>=1.8",
   "session-info2",    # for debug logging (referenced from the issue template)
   "statsmodels",
-  "torch",
+  "torch<2.16",       # https://github.com/pyro-ppl/pyro/issues/3541
   "tqdm",
 ]
 optional-dependencies.lazy = [ "anndata[dask]", "xarray>=2025.6.1" ]
