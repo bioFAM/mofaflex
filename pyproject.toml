@@ -178,6 +178,8 @@ filterwarnings = [
   "ignore:np.append converted Python numeric scalars to arrays before choosing the result dtype:FutureWarning:plotnine",
   # raised by scipy 2. We test with csx_matrix on purpose, the warnings are only triggered in tests, not package code
   "ignore:((csr|csc|coo)_matrix|Sparse(CSR|CSC)MatrixView) is being replaced:DeprecationWarning",
+  # raised by scipy 2, triggered in sklearn. Global seed set by pytest-randomly. Will go away in sklearn 1.11: https://github.com/scikit-learn/scikit-learn/pull/35797
+  "ignore:The NumPy global RNG was seeded by calling:FutureWarning:sklearn",
 ]
 strict = true
 testpaths = [ "tests" ]
