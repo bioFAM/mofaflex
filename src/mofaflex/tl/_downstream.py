@@ -25,6 +25,7 @@ def test_annotation_significance(
     p_adj_method: str = "fdr_bh",
     min_size: int = 10,
     subsample: int | None = None,
+    rng: np.random.Generator = np.random.default_rng(42),
 ) -> dict[str, pd.DataFrame]:
     """Test feature sets for significant associations with model factors.
 
@@ -40,6 +41,7 @@ def test_annotation_significance(
         subsample: Work with a random subsample of the data to speed up testing. Set to 0 to use
             all data (may use excessive amounts of memory). Only relevant if `corr_adjust=True`.
             If `None`, will use the :attr:`settings.subsample_size <mofaflex._core.settings.Settings.subsample_size>` default.
+        rng: A random generator instance.
 
     Returns:
         PCGSE results for each view.
@@ -66,6 +68,7 @@ def test_annotation_significance(
 
     if len(annotations) > 0:
         return pcgse_test(
+            rng,
             data,
             term._nonnegative_weights,
             annotations,

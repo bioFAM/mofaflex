@@ -153,36 +153,42 @@ class Term(DynamicAPIMixin, SaveStateMixin, ABC, PyroModule, metaclass=PyroMeta)
         """
         pass
 
-    def on_train_start(self, data: MofaFlexDataset, sample_plate_dim: int, feature_plate_dim: int):
+    def on_train_start(
+        self, rng: np.random.Generator, data: MofaFlexDataset, sample_plate_dim: int, feature_plate_dim: int
+    ):
         """Hook that is called immediately prior to training.
 
         Args:
+            rng: A random number generator instance.
             data: The dataset.
             sample_plate_dim: The sample dimension.
             feature_plate_dim: The feature dimension.
         """
         pass
 
-    def on_train_epoch_start(self, epoch: int):
+    def on_train_epoch_start(self, rng: np.random.Generator, epoch: int):
         """Hook that is called at the beginning of each epoch.
 
         Args:
+            rng: A random number generator instance.
             epoch: The current epoch.
         """
         pass
 
-    def on_train_epoch_end(self, epoch: int):
+    def on_train_epoch_end(self, rng: np.random.Generator, epoch: int):
         """Hook that is called at the end of each epoch.
 
         Args:
+            rng: A random number generator instance.
             epoch: The current epoch.
         """
         pass
 
-    def on_train_end(self, data: MofaFlexDataset, batch_size: int):
+    def on_train_end(self, rng: np.random.Generator, data: MofaFlexDataset, batch_size: int):
         """Hook that is called at the end of training.
 
         Args:
+            rng: A random number generator instance.
             data: The dataset used during training.
             batch_size: The batch size used during training.
         """

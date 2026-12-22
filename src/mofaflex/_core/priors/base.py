@@ -174,6 +174,7 @@ class Prior(
 
     def on_train_start(
         self,
+        rng: np.random.Generator,
         n_factors: int,
         n_nonfactors: Mapping[str, int],
         init_tensor: Mapping[str, Mapping[Literal["loc", "scale"], NDArray]] | None = None,
@@ -181,30 +182,34 @@ class Prior(
         """Hook that is called immediately prior to training.
 
         Args:
+            rng: A random number generator instance.
             n_factors: The number of factors.
             n_nonfactors: The number of samples (if this prior is used for factors) or features (if this prior is used for weights).
             init_tensor: Initialization values.
         """
         pass
 
-    def on_train_epoch_start(self, epoch: int):
+    def on_train_epoch_start(self, rng: np.random.Generator, epoch: int):
         """Hook that is called at the beginning of each epoch.
 
         Args:
+            rng: A random number generator instance.
             epoch: The current epoch.
         """
         pass
 
-    def on_train_epoch_end(self, epoch: int):
+    def on_train_epoch_end(self, rng: np.random.Generator, epoch: int):
         """Hook that is called at the end of each epoch.
 
         Args:
+            rng: A random number generator instance.
             epoch: The current epoch.
         """
         pass
 
     def on_train_end(
         self,
+        rng: np.random.Generator,
         data: MofaFlexDataset,
         factor_names: Sequence[str],
         nonfactor_names: Mapping[str, Sequence[str]],
@@ -215,6 +220,7 @@ class Prior(
         """Hook that is called at the end of training.
 
         Args:
+            rng: A random number generator instance.
             data: The dataset used during training.
             factor_names: Names of all factors.
             nonfactor_names: Names of the non-factor dimension (sample names or feature names).

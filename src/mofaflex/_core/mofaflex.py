@@ -370,7 +370,8 @@ class MOFAFLEX:
             if plot_data_overview:
                 pl.overview(data).show()
 
-            pyro.set_rng_seed(self._train_opts.seed)
+            rng = np.random.default_rng(self._train_opts.seed)
+            torch.manual_seed(self._train_opts.seed)
             model = MofaFlexModel(terms=self._terms, likelihoods=likelihoods, scale_elbo=scale_elbo).to(
                 self._train_opts.device
             )
@@ -415,7 +416,7 @@ class MOFAFLEX:
                 mode="min", min_delta=0.1, patience=self._train_opts.early_stopper_patience, percentage=True
             )
             with self._train_opts.device:
-                model.on_train_start(data)
+                model.on_train_start(rng, data)
 
             # needs to be after on_train_start
             optimizer = ClippedAdam(model.get_lr_func(self._train_opts.lr, lrd=lrd))
@@ -436,7 +437,7 @@ class MOFAFLEX:
         with tqdm(range(self._train_opts.max_epochs), unit="epoch", dynamic_ncols=True, **tqdm_kwargs) as t:
             for i in t:
                 with self._train_opts.device, torch.inference_mode():
-                    model.on_train_epoch_start(i)
+                    model.on_train_epoch_start(rng, i)
 
                 epoch_loss = 0
                 if singlebatch:
@@ -449,7 +450,7 @@ class MOFAFLEX:
                             epoch_loss += svi.step(**batch.pop("data"), **batch)
 
                 with self._train_opts.device, torch.inference_mode():
-                    model.on_train_epoch_end(i)
+                    model.on_train_epoch_end(rng, i)
 
                 train_loss_elbo.append(epoch_loss)
                 t.set_postfix({"Loss": epoch_loss}, refresh=False)
@@ -462,7 +463,7 @@ class MOFAFLEX:
                 t.container.children[1].bar_style = "success"
 
             with self._train_opts.device, torch.inference_mode():
-                model.on_train_end(data, batch_size=self._train_opts.batch_size)
+                model.on_train_end(rng, data, batch_size=self._train_opts.batch_size)
 
         self._train_loss_elbo = np.asarray(train_loss_elbo)
         self._model = model

@@ -19,6 +19,7 @@ class _SimpleLocationScale(Prior):
 
     def on_train_start(
         self,
+        rng: np.random.Generator,
         n_factors: int,
         n_nonfactors: Mapping[str, int],
         init_tensor: Mapping[str, Mapping[Literal["loc", "scale"], Matrix[np.floating]]] | None = None,

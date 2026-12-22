@@ -253,10 +253,15 @@ class MofaFlexModel(SaveStateMixin, PyroModule):
 
         return lr_func
 
-    def on_train_start(self, data: MofaFlexDataset):
-        """Hook that is called immediately prior to training."""
+    def on_train_start(self, rng: np.random.Generator, data: MofaFlexDataset):
+        """Hook that is called immediately prior to training.
+
+        Args:
+            rng: A random number generator instance.
+            data: The dataset used during training.
+        """
         for term in self._terms.values():
-            term.on_train_start(data, self._sample_plate_dim, self._feature_plate_dim)
+            term.on_train_start(rng, data, self._sample_plate_dim, self._feature_plate_dim)
 
         self._pyro_likelihoods = PyroModuleDict(
             {
@@ -268,45 +273,48 @@ class MofaFlexModel(SaveStateMixin, PyroModule):
         )
 
         for likelihood in self._likelihoods.values():
-            likelihood.on_train_start()
+            likelihood.on_train_start(rng)
 
-    def on_train_epoch_start(self, epoch: int):
+    def on_train_epoch_start(self, rng: np.random.Generator, epoch: int):
         """Hook that is called at the beginning of each epoch.
 
         Args:
+            rng: A random number generator instance.
             epoch: The current epoch.
         """
         for term in self._terms.values():
-            term.on_train_epoch_start(epoch)
+            term.on_train_epoch_start(rng, epoch)
         for likelihood in self._likelihoods.values():
-            likelihood.on_train_epoch_start(epoch)
+            likelihood.on_train_epoch_start(rng, epoch)
 
-    def on_train_epoch_end(self, epoch: int):
+    def on_train_epoch_end(self, rng: np.random.Generator, epoch: int):
         """Hook that is called at the end of each epoch.
 
         Args:
+            rng: A random number generator instance.
             epoch: The current epoch.
         """
         for term in self._terms.values():
-            term.on_train_epoch_end(epoch)
+            term.on_train_epoch_end(rng, epoch)
         for likelihood in self._likelihoods.values():
-            likelihood.on_train_epoch_end(epoch)
+            likelihood.on_train_epoch_end(rng, epoch)
 
-    def on_train_end(self, data: MofaFlexDataset, batch_size: int):
+    def on_train_end(self, rng: np.random.Generator, data: MofaFlexDataset, batch_size: int):
         """Hook that is called at the end of training.
 
         Args:
+            rng: A random number generator instance.
             data: The dataset used during training.
             batch_size: The batch size used during training.
         """
         for term in self._terms.values():
-            term.on_train_end(data, batch_size)
+            term.on_train_end(rng, data, batch_size)
         for likelihood in self._likelihoods.values():
-            likelihood.on_train_end(data, batch_size)
+            likelihood.on_train_end(rng, data, batch_size)
 
         def r2_wrapper(view, group_name, view_name):
             if settings.subsample_size > 0 and settings.subsample_size < view.n_obs:
-                sample_idx = np.random.choice(view.n_obs, settings.subsample_size, replace=False)
+                sample_idx = rng.choice(view.n_obs, settings.subsample_size, replace=False)
             else:
                 sample_idx = slice(None)
             mapped_sample_idx = map_local_indices_to_global(sample_idx, group_name, view_name, align_to="samples")  # noqa: F821

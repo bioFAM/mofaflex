@@ -17,7 +17,6 @@ from anndata import AnnData
 from array_api_compat import array_namespace
 from pyro.distributions import constraints
 from pyro.nn import PyroModuleList, PyroParam, pyro_method
-from scipy import stats
 from scipy.sparse import issparse
 from sklearn.decomposition import NMF, PCA
 
@@ -430,7 +429,7 @@ class MofaFlex(Term):
                 raise ValueError("Data has missing values. Please impute missings or set 'impute_missings=True'.")
         return initializer.fit_transform(arr)
 
-    def _initialize_factors(self, data, impute_missings=True):
+    def _initialize_factors(self, rng: np.random.Generator, data: MofaFlexDataset, impute_missings: bool = True):
         init_tensor = defaultdict(dict)
         _logger.info(f"Initializing factors using '{self._init_factors}' method...")
 
@@ -443,15 +442,23 @@ class MofaFlex(Term):
                     shape=(n, self.n_total_factors), fill_value=self._init_scale, dtype=data.cast_to
                 )
             return init_tensor
+
+        info = np.iinfo(
+            np.uint32
+        )  # FIXME: pass in rng directly when sklearn accepts it. See https://github.com/scikit-learn/scikit-learn/issues/16988
         match self._init_factors:
             case "random":
                 for group_name, n in data.n_samples.items():
-                    init_tensor[group_name]["loc"] = np.random.uniform(size=(n, self.n_total_factors))
+                    init_tensor[group_name]["loc"] = rng.uniform(size=(n, self.n_total_factors))
             case "orthogonal":
                 for group_name, n in data.n_samples.items():
                     # Compute PCA of random vectors
-                    pca = PCA(n_components=self.n_total_factors, whiten=True)
-                    pca.fit(stats.norm.rvs(loc=0, scale=1, size=(n, self.n_total_factors)).T)
+                    pca = PCA(
+                        n_components=self.n_total_factors,
+                        whiten=True,
+                        random_state=rng.integers(info.min, info.max, dtype=np.int64, endpoint=True),
+                    )
+                    pca.fit(rng.normal(loc=0, scale=1, size=(self.n_total_factors, n)))
                     init_tensor[group_name]["loc"] = pca.components_.T
             case "pca" | "nmf" as init:
                 if any(n > 1 for n in data.n_layers.values()):
@@ -459,9 +466,17 @@ class MofaFlex(Term):
                         f"Initialization method '{init}' is not supported if at least one view has multiple layers."
                     )
                 if init == "pca":
-                    initializer = PCA(n_components=self.n_total_factors, whiten=True)
+                    initializer = PCA(
+                        n_components=self.n_total_factors,
+                        whiten=True,
+                        random_state=rng.integers(info.min, info.max, dtype=np.int64, endpoint=True),
+                    )
                 elif init == "nmf":
-                    initializer = NMF(n_components=self.n_total_factors, max_iter=1000)
+                    initializer = NMF(
+                        n_components=self.n_total_factors,
+                        max_iter=1000,
+                        random_state=rng.integers(info.min, info.max, dtype=np.int64, endpoint=True),
+                    )
 
                 inits = data.apply(
                     self._init_factor_group, by_view=False, impute_missings=impute_missings, initializer=initializer
@@ -490,7 +505,9 @@ class MofaFlex(Term):
 
         return init_tensor
 
-    def on_train_start(self, data: MofaFlexDataset, sample_plate_dim: int, feature_plate_dim: int):
+    def on_train_start(
+        self, rng: np.random.Generator, data: MofaFlexDataset, sample_plate_dim: int, feature_plate_dim: int
+    ):
         if self.n_guided_factors > 0:
             self._init_guiding_vars(data)
         self._factor_names = np.asarray(self._factor_names)
@@ -501,15 +518,15 @@ class MofaFlex(Term):
             # grad and param do not obey the gradient layout contract
             factors_init_tensor = {
                 name: {sname: torch.as_tensor(sval).contiguous() for sname, sval in val.items()}
-                for name, val in self._initialize_factors(data).items()
+                for name, val in self._initialize_factors(rng, data).items()
             }
         else:
             factors_init_tensor = None
 
         for prior in self._factor_priors:
-            prior.on_train_start(self.n_total_factors, data.n_samples, factors_init_tensor)
+            prior.on_train_start(rng, self.n_total_factors, data.n_samples, factors_init_tensor)
         for prior in self._weight_priors:
-            prior.on_train_start(self.n_total_factors, data.n_features)
+            prior.on_train_start(rng, self.n_total_factors, data.n_features)
 
         for dsets in self._weight_dsets.values():
             for view_name, dset in dsets.items():
@@ -517,43 +534,42 @@ class MofaFlex(Term):
                     dset = dset.astype(data.cast_to, copy=False)
                 dsets[view_name] = torch.as_tensor(dset)
 
-    def on_train_epoch_start(self, epoch: int):
+    def on_train_epoch_start(self, rng: np.random.Generator, epoch: int):
         for prior in chain(self._factor_priors, self._weight_priors):
-            prior.on_train_epoch_start(epoch)
+            prior.on_train_epoch_start(rng, epoch)
 
-    def on_train_epoch_end(self, epoch: int):
+    def on_train_epoch_end(self, rng: np.random.Generator, epoch: int):
         for prior in chain(self._factor_priors, self._weight_priors):
-            prior.on_train_epoch_end(epoch)
+            prior.on_train_epoch_end(rng, epoch)
 
-    def on_train_end(self, data: MofaFlexDataset, batch_size: int):
-        with torch.inference_mode():
-            for priors, nonnegative, names, attrname in zip(
-                (self._factor_priors, self._weight_priors),
-                (self._nonnegative_factors, self._nonnegative_weights),
-                (data.group_names, data.view_names),
-                ("_factors", "_weights"),
-                strict=True,
-            ):
-                res = MeanStd({}, {})
-                for prior in priors:
-                    for lsidx, vals in enumerate(prior.posterior):
-                        res[lsidx].update(vals)
+    def on_train_end(self, rng: np.random.Generator, data: MofaFlexDataset, batch_size: int):
+        for priors, nonnegative, names, attrname in zip(
+            (self._factor_priors, self._weight_priors),
+            (self._nonnegative_factors, self._nonnegative_weights),
+            (data.group_names, data.view_names),
+            ("_factors", "_weights"),
+            strict=True,
+        ):
+            res = MeanStd({}, {})
+            for prior in priors:
+                for lsidx, vals in enumerate(prior.posterior):
+                    res[lsidx].update(vals)
 
-                for name in names:
-                    if nonnegative[name]:
-                        res.mean[name] = self._pos_transform(res.mean[name])
-                    res.mean[name] = res.mean[name].cpu().numpy()
-                    with suppress(KeyError):
-                        res.std[name] = res.std[name].cpu().numpy()
-                setattr(self, attrname, res)
+            for name in names:
+                if nonnegative[name]:
+                    res.mean[name] = self._pos_transform(res.mean[name])
+                res.mean[name] = res.mean[name].cpu().numpy()
+                with suppress(KeyError):
+                    res.std[name] = res.std[name].cpu().numpy()
+            setattr(self, attrname, res)
 
         for prior in self._factor_priors:
             prior.on_train_end(
-                data, self._factor_names, data.sample_names, self._factors, self._nonnegative_factors, batch_size
+                rng, data, self._factor_names, data.sample_names, self._factors, self._nonnegative_factors, batch_size
             )
         for prior in self._weight_priors:
             prior.on_train_end(
-                data, self._factor_names, data.feature_names, self._weights, self._nonnegative_weights, batch_size
+                rng, data, self._factor_names, data.feature_names, self._weights, self._nonnegative_weights, batch_size
             )
 
         self._device = default_torch_device()

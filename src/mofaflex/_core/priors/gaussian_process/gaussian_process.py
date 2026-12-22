@@ -121,6 +121,7 @@ class GaussianProcess(Prior):
 
     def on_train_start(
         self,
+        rng: np.random.Generator,
         n_factors: int,
         n_nonfactors: Mapping[str, int],
         init_tensor: Mapping[str, Mapping[Literal["loc", "scale"], Matrix[np.floating]]] | None = None,
@@ -162,7 +163,7 @@ class GaussianProcess(Prior):
         self._loc = PyroParam(loc)
         self._scale = PyroParam(scale, constraint=constraints.softplus_positive)
 
-    def on_train_epoch_end(self, epoch: int):
+    def on_train_epoch_end(self, rng: np.random.Generator, epoch: int):
         if self._warp and epoch > 0 and not epoch % self._warp_interval:
             factormeans = {
                 group_name: mean.cpu().numpy() for group_name, mean in self.posterior.mean.items()
@@ -188,6 +189,7 @@ class GaussianProcess(Prior):
 
     def on_train_end(
         self,
+        rng: np.random.Generator,
         data: MofaFlexDataset,
         factor_names: Sequence[str],
         nonfactor_names: Mapping[str, Sequence[str]],

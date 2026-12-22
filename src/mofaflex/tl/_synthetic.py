@@ -235,7 +235,7 @@ class DataGenerator:
         return 1.0 / (1 + np.exp(-x))
 
     def generate(
-        self, rng: np.random.Generator = np.random.default_rng(), all_combs: bool = False, overwrite: bool = False
+        self, rng: np.random.Generator = np.random.default_rng(42), all_combs: bool = False, overwrite: bool = False
     ):
         """Generate synthetic data.
 
@@ -334,7 +334,7 @@ class DataGenerator:
 
     def get_noisy_mask(
         self,
-        rng: np.random.Generator = np.random.default_rng(),
+        rng: np.random.Generator = np.random.default_rng(42),
         noise_fraction: float = 0.1,
         informed_view_indices: Iterable[int] | None = None,
     ) -> list[Matrix[bool]]:
@@ -404,7 +404,7 @@ class DataGenerator:
 
     def generate_missingness(
         self,
-        rng: np.random.Generator = np.random.default_rng(),
+        rng: np.random.Generator = np.random.default_rng(42),
         n_partial_samples: int = 0,
         n_partial_features: int = 0,
         missing_fraction_partial_features: float = 0.0,

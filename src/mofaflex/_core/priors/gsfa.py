@@ -53,6 +53,7 @@ class GSFA(Prior, weights=False):
 
     def on_train_start(
         self,
+        rng: np.random.Generator,
         n_factors: int,
         n_nonfactors: Mapping[str, int],
         init_tensor: Mapping[str, Mapping[Literal["loc", "scale"], Matrix[np.floating]]] | None = None,
@@ -114,6 +115,7 @@ class GSFA(Prior, weights=False):
 
     def on_train_end(
         self,
+        rng: np.random.Generator,
         data: MofaFlexDataset,
         factor_names: Sequence[str],
         nonfactor_names: Mapping[str, Sequence[str]],

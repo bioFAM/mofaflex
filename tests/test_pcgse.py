@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -31,6 +32,7 @@ def test_test_annotation_significance(mousebrain_model):
 
 def test_pcgse_test(mousebrain_model):
     results = pcgse_test(
+        rng=np.random.default_rng(42),
         data=None,
         nonnegative_weights={"view_1": True},
         annotations=mousebrain_model.get_weight_annotations(),

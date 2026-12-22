@@ -27,6 +27,7 @@ class Horseshoe(Prior):
 
     def on_train_start(
         self,
+        rng: np.random.Generator,
         n_factors: int,
         n_nonfactors: Mapping[str, int],
         init_tensor: Mapping[str, Mapping[Literal["loc", "scale"], Matrix[np.floating]]] | None = None,
@@ -176,11 +177,12 @@ class InformedHorseshoe(Horseshoe, factors=False):
 
     def on_train_start(
         self,
+        rng: np.random.Generator,
         n_factors: int,
         n_nonfactors: Mapping[str, int],
         init_tensor: Mapping[str, Mapping[Literal["loc", "scale"], Matrix[np.floating]]] | None = None,
     ):
-        super().on_train_start(n_factors, n_nonfactors, init_tensor)
+        super().on_train_start(rng, n_factors, n_nonfactors, init_tensor)
         self._uninformed_scale = torch.as_tensor(self._uninformed_scale)[None, :]
 
     def _get_prior_scale(
@@ -282,6 +284,7 @@ class InformedHorseshoe(Horseshoe, factors=False):
 
     def on_train_end(
         self,
+        rng: np.random.Generator,
         data: MofaFlexDataset,
         factor_names: Sequence[str],
         nonfactor_names: Mapping[str, Sequence[str]],
@@ -290,6 +293,7 @@ class InformedHorseshoe(Horseshoe, factors=False):
         batch_size: int,
     ):
         self._pcgse = pcgse_test(
+            rng,
             data,
             nonnegative_weights=results_nonnegative,
             annotations={

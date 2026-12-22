@@ -128,6 +128,7 @@ def _test_single_view(
 
 
 def pcgse_test(
+    rng: np.random.Generator,
     data: MofaFlexDataset | None,
     nonnegative_weights: dict[str, bool],
     annotations: dict[str, pd.DataFrame],
@@ -141,6 +142,7 @@ def pcgse_test(
     """Perform significance testing across multiple views and sign directions.
 
     Args:
+        rng: A random number generator instance.
         data: A MOFA-FLEX dataset.
         nonnegative_weights: Whether the model was constrained to nonnegative weights for each view.
         annotations: Boolean dataframe with feature sets in each row for each view.
@@ -164,9 +166,7 @@ def pcgse_test(
         if subsample is not None and subsample > 0:
             idx = {
                 group_name: (
-                    np.random.choice(nsamples, subsample, replace=False)
-                    if subsample < nsamples
-                    else np.arange(nsamples)
+                    rng.choice(nsamples, subsample, replace=False) if subsample < nsamples else np.arange(nsamples)
                 )
                 for group_name, nsamples in data.n_samples.items()
             }

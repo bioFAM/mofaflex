@@ -82,30 +82,37 @@ class Likelihood(DynamicAPIMixin, SaveStateMixin, ABC):
     def _get_pyro_likelihood(self, data: MofaFlexDataset, sample_dim: int, feature_dim: int) -> PyroLikelihood:
         pass
 
-    def on_train_start(self):
-        """Hook that is called immediately prior to training."""
+    def on_train_start(self, rng: np.random.Generator):
+        """Hook that is called immediately prior to training.
+
+        Args:
+            rng: A random number generator instance.
+        """
         pass
 
-    def on_train_epoch_start(self, epoch: int):
+    def on_train_epoch_start(self, rng: np.random.Generator, epoch: int):
         """Hook that is called at the beginning of each epoch.
 
         Args:
+            rng: A random number generato instancer.
             epoch: The current epoch.
         """
         pass
 
-    def on_train_epoch_end(self, epoch: int):
+    def on_train_epoch_end(self, rng: np.random.Generator, epoch: int):
         """Hook that is called at the end of each epoch.
 
         Args:
+            rng: A random number generato instancer.
             epoch: The current epoch.
         """
         pass
 
-    def on_train_end(self, data: MofaFlexDataset, batch_size: int):
+    def on_train_end(self, rng: np.random.Generator, data: MofaFlexDataset, batch_size: int):
         """Hook that is called at the end of training.
 
         Args:
+            rng: A random number generato instancer.
             data: The dataset used during training.
             batch_size: The batch size used during training.
         """
