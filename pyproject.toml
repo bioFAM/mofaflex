@@ -176,6 +176,8 @@ filterwarnings = [
   "ignore:The `numpy.may_share_memory` function is not implemented by Dask array:FutureWarning:dask",
   # triggered in plotnine
   "ignore:np.append converted Python numeric scalars to arrays before choosing the result dtype:FutureWarning:plotnine",
+  # raised by scipy 2. We test with csx_matrix on purpose, the warnings are only triggered in tests, not package code
+  "ignore:((csr|csc|coo)_matrix|Sparse(CSR|CSC)MatrixView) is being replaced:DeprecationWarning",
 ]
 strict = true
 testpaths = [ "tests" ]
