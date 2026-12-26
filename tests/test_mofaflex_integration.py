@@ -292,23 +292,13 @@ def test_fit_rejects_unusable_save_path(random_adata, tmp_path):
     """An unusable save_path is reported before training, not after."""
     adata = random_adata("Normal", 20, 5)
     with pytest.raises(ValueError, match="is a directory"):
-        terms.MofaFlex(n_factors=2).fit(
-            adata,
-            save_path=tmp_path,
-            plot_data_overview=False,
-            max_epochs=1,
-            device="cpu",
-        )
+        terms.MofaFlex(n_factors=2).fit(adata, save_path=tmp_path, plot_data_overview=False, max_epochs=1, device="cpu")
 
     blocker = tmp_path / "blocker"
     blocker.write_text("not a directory")
     with pytest.raises(ValueError, match="not a directory"):
         terms.MofaFlex(n_factors=2).fit(
-            adata,
-            save_path=blocker / "model.h5",
-            plot_data_overview=False,
-            max_epochs=1,
-            device="cpu",
+            adata, save_path=blocker / "model.h5", plot_data_overview=False, max_epochs=1, device="cpu"
         )
 
 
