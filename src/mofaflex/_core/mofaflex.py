@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
@@ -236,6 +237,28 @@ class MOFAFLEX:
         except AttributeError:
             return len(self._terms)
 
+    def _check_save_path(self) -> None:
+        """Check that the model can be saved before training starts.
+
+        Without this, an unusable ``save_path`` is only discovered after
+        training has finished, which can waste hours of compute.
+
+        Raises:
+            ValueError: If ``save_path`` cannot be used to save the model.
+        """
+        save_path = self._train_opts.save_path
+        if save_path is False or save_path is None:
+            return
+        path = Path(save_path)
+        if path.is_dir():
+            raise ValueError(f"`save_path` {str(path)!r} is a directory, expected a file path.")
+        parent = path.parent
+        if parent.exists():
+            if not parent.is_dir():
+                raise ValueError(f"The parent of `save_path` {str(path)!r} is not a directory.")
+            if not os.access(parent, os.W_OK):
+                raise ValueError(f"The parent directory of `save_path` {str(path)!r} is not writable.")
+
     def _init_api(self):
         self._wrapped_terms = {name: DynamicAPIWrapper(self, term) for name, term in self._model.terms.items()}
         self._wrapped_likelihoods = {
@@ -343,6 +366,7 @@ class MOFAFLEX:
             num_workers=num_workers,
             pin_memory=pin_memory,
         )
+        self._check_save_path()
         data = self._make_dataset(data)
         if self._data_opts.remove_constant_features:
             filter_constant_features(data)
